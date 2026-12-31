@@ -314,7 +314,7 @@ async function showSavedScan(scanSummary) {
   chartMatches.sort((left, right) => left.region.localeCompare(right.region) || (left.rank || left.peak_rank || 999) - (right.rank || right.peak_rank || 999));
   $("#summaryTitle").textContent = `${chartMatches.length} ${chartLabel} ${chartMatches.length === 1 ? "placement" : "placements"}`;
   $("#summaryDetail").textContent = `${scan.region_count} ${locationLabel} · movement vs previous saved scan · past placements retained`;
-  $("#scanTime").textContent = `Saved ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(scan.scanned_at))}`;
+  $("#scanTime").textContent = `Saved ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Seoul" }).format(new Date(scan.scanned_at))} KST`;
   $("#results").hidden = false;
   renderMatches();
   setStatus("Showing the latest saved results. Scan again only when you want to refresh them.");
@@ -374,7 +374,7 @@ async function runScan() {
     $("#summaryTitle").textContent = `${chartMatches.length} ${chartLabel} ${chartMatches.length === 1 ? "placement" : "placements"}`;
     const locationLabel = chartMode === "city_top_25" ? "cities" : "regions";
     $("#summaryDetail").textContent = `${scannedRegions} of ${totalRegions} ${locationLabel} scanned · movement vs previous scan · past placements retained${unavailableRegions ? ` · ${unavailableRegions} unavailable` : ""}`;
-    $("#scanTime").textContent = `Scanned ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(scannedAt))}`;
+    $("#scanTime").textContent = `Scanned ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Seoul" }).format(new Date(scannedAt))} KST`;
     $("#results").hidden = false;
     renderMatches();
     setStatus(historyWarning || "Regional chart scan complete.", historyWarning ? "error" : "");

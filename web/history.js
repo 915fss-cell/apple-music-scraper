@@ -4,6 +4,11 @@ const $ = (selector) => document.querySelector(selector);
 const state = { scans: [], selectedId: null, selectedHour: null, matches: [], scan: null, selectedDate: null, browseChartMode: "", activeView: "song", calendarMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1) };
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const chartChoices = Array.from($("#chartFilter").options, ({ value, textContent }) => ({ value, label: textContent }));
+const KST_HOUR_FORMATTER = new Intl.DateTimeFormat("en-GB", {
+  hour: "2-digit",
+  hourCycle: "h23",
+  timeZone: "Asia/Seoul",
+});
 
 function renderChartFilterButtons() {
   const select = $("#chartFilter");
@@ -147,7 +152,7 @@ function formatTimestamp(value) {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
     ? "Unknown capture time"
-    : `${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(date)} UTC`;
+    : `${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: "Asia/Seoul" }).format(date)} KST`;
 }
 
 function plural(value, singular, multiple = `${singular}s`) {
@@ -196,22 +201,22 @@ function hourLabel(hour) {
   return new Intl.DateTimeFormat(undefined, {
     hour: "numeric",
     hour12: true,
-    timeZone: "UTC",
-  }).format(new Date(Date.UTC(2026, 0, 1, hour)));
+    timeZone: "Asia/Seoul",
+  }).format(new Date(Date.UTC(2026, 0, 1, hour - 9)));
 }
 
 function formatHourScan(scan) {
   return new Intl.DateTimeFormat(undefined, {
     hour: "numeric",
     minute: "2-digit",
-    timeZone: "UTC",
+    timeZone: "Asia/Seoul",
   }).format(new Date(scan.scanned_at));
 }
 
 function renderHourTimeline(scans) {
   const scansByHour = new Map(Array.from({ length: 24 }, (_, hour) => [hour, []]));
   for (const scan of scans) {
-    const hour = new Date(scan.scanned_at).getUTCHours();
+    const hour = Number(KST_HOUR_FORMATTER.format(new Date(scan.scanned_at)));
     scansByHour.get(hour).push(scan);
   }
   const timeline = $("#hourTimeline");
@@ -224,8 +229,8 @@ function renderHourTimeline(scans) {
     button.className = `hour-button${hourScans.length ? " has-scans" : ""}`;
     button.disabled = hourScans.length === 0;
     button.setAttribute("aria-pressed", String(state.selectedHour === hour));
-    button.setAttribute("aria-label", `${hourLabel(hour)} UTC, ${plural(hourScans.length, "saved scan")}`);
-    button.title = hourScans.length ? `${plural(hourScans.length, "saved scan")} at ${hourLabel(hour)} UTC` : `${hourLabel(hour)} UTC, no saved scans`;
+    button.setAttribute("aria-label", `${hourLabel(hour)} KST, ${plural(hourScans.length, "saved scan")}`);
+    button.title = hourScans.length ? `${plural(hourScans.length, "saved scan")} at ${hourLabel(hour)} KST` : `${hourLabel(hour)} KST, no saved scans`;
     button.append(document.createTextNode(hourLabel(hour)));
     if (hourScans.length) {
       const count = document.createElement("span");
@@ -239,7 +244,7 @@ function renderHourTimeline(scans) {
     renderHourScans(scansByHour.get(state.selectedHour));
   } else {
     $("#hourScanList").hidden = true;
-    $("#hourTimelineHint").textContent = `${plural(scans.length, "saved scan")} across 24 hours · Times shown in UTC.`;
+    $("#hourTimelineHint").textContent = `${plural(scans.length, "saved scan")} across 24 hours · Times shown in Korea Standard Time (KST).`;
   }
 }
 
@@ -249,14 +254,14 @@ function renderHourScans(scans) {
   const list = $("#hourScanList");
   list.replaceChildren();
   list.hidden = false;
-  $("#hourTimelineHint").textContent = `${hourLabel(state.selectedHour)} UTC · ${plural(sortedScans.length, "saved scan")}`;
+  $("#hourTimelineHint").textContent = `${hourLabel(state.selectedHour)} KST · ${plural(sortedScans.length, "saved scan")}`;
   for (const scan of sortedScans) {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "hour-scan-button";
     button.textContent = formatHourScan(scan);
     button.setAttribute("aria-pressed", String(scan.scan_id === state.selectedId));
-    button.setAttribute("aria-label", `Show saved scan from ${formatHourScan(scan)} UTC`);
+    button.setAttribute("aria-label", `Show saved scan from ${formatHourScan(scan)} KST`);
     button.addEventListener("click", () => loadScan(scan.scan_id));
     list.append(button);
   }
