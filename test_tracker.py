@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime, timezone
 from uuid import UUID
 
 import tracker_routes
@@ -41,6 +41,26 @@ def test_chart_history_records_keep_scan_id_and_match_tracked_items():
     )
     assert later_records[0][0] != records[0][0]
     assert later_records[0][3] == records[0][3]
+
+
+def test_kst_today_rolls_utc_capture_into_next_korea_day():
+    captured_at = datetime(2026, 12, 31, 18, 1, tzinfo=timezone.utc)
+
+    assert tracker_store._kst_today(captured_at) == date(2027, 1, 1)
+
+
+def test_chart_history_records_default_to_kst_date(monkeypatch):
+    monkeypatch.setattr(tracker_store, "_kst_today", lambda: date(2027, 1, 1))
+    scan_id = UUID("12345678-1234-5678-1234-567812345682")
+    matches = [{
+        "rank": 1,
+        "song": {"name": "Example Song"},
+        "matched_items": [{"id": "12345678-1234-5678-1234-567812345679"}],
+    }]
+
+    records = tracker_store._chart_history_records(scan_id, "top_songs", matches)
+
+    assert records[0][3] == date(2027, 1, 1)
 
 
 def test_first_snapshot_is_marked_as_baseline():
