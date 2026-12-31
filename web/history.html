@@ -66,6 +66,10 @@
       .scan-total, .mono { color: var(--muted); font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
       .scan-controls { display: grid; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
       .control-label { color: var(--muted); font-size: 11px; font-weight: 620; }
+      .chart-filter-buttons { display: flex; flex-wrap: wrap; gap: 7px; }
+      .chart-filter-button { min-height: 34px; padding: 0 10px; border: 1px solid var(--line); border-radius: 7px; background: transparent; color: var(--muted); font-size: 11px; }
+      .chart-filter-button:hover { border-color: var(--muted); color: var(--ink); }
+      .chart-filter-button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); color: var(--ink); }
       select, input { width: 100%; min-height: 42px; padding: 0 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--page); color: var(--ink); font-size: 12px; }
       input::placeholder { color: var(--muted); opacity: .8; }
       select:focus-visible, input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
@@ -181,8 +185,9 @@
               <span class="scan-total" id="scanTotal">—</span>
             </div>
             <div class="scan-controls">
-              <label class="control-label" for="chartFilter">Chart type</label>
-              <select id="chartFilter">
+              <span class="control-label" id="chartFilterLabel">Chart type</span>
+              <div class="chart-filter-buttons" id="chartFilterButtons" role="group" aria-labelledby="chartFilterLabel"></div>
+              <select id="chartFilter" hidden>
                 <option value="">All chart types</option>
                 <option value="daily_top_100">Daily Top 100</option>
                 <option value="city_top_25">City Top 25</option>
