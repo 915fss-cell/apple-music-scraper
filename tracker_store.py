@@ -3,7 +3,10 @@ import asyncio
 import json
 import os
 import threading
+import unicodedata
 from concurrent.futures import TimeoutError as FutureTimeout
+from datetime import date, datetime, timezone
+from uuid import UUID
 
 import asyncpg
 
@@ -46,6 +49,60 @@ def _run(coro):
 
 def _decode_json(value):
     return json.loads(value) if isinstance(value, str) else value
+
+
+def _normalize_chart_value(value):
+    normalized = unicodedata.normalize("NFKD", str(value or ""))
+    normalized = "".join(character for character in normalized if not unicodedata.combining(character))
+    return " ".join("".join(character.casefold() if character.isalnum() else " " for character in normalized).split())
+
+
+def _chart_history_records(scan_id, chart_mode, matches, snapshot_date=None):
+    scan_id = scan_id if isinstance(scan_id, UUID) else UUID(str(scan_id))
+    snapshot_date = snapshot_date or datetime.now(timezone.utc).date()
+    records = []
+    for match in matches:
+        song = match.get("song") or {}
+        song_name = str(song.get("name") or "").strip()
+        if not song_name:
+            continue
+        try:
+            rank = int(match.get("rank"))
+        except (TypeError, ValueError):
+            continue
+        if not 1 <= rank <= 200:
+            continue
+        isrc = str(song.get("isrc") or "").strip().casefold()
+        song_key = f"isrc:{isrc}" if isrc else (
+            f"name:{_normalize_chart_value(song_name)}|artist:{_normalize_chart_value(song.get('artist_name'))}"
+        )
+        country_code = str(match.get("country_code") or "").strip().casefold()
+        region_name = str(match.get("region") or "").strip()
+        location_key = f"city:{_normalize_chart_value(region_name)}" if country_code == "city" else country_code
+        for item in match.get("matched_items") or []:
+            try:
+                item_id = UUID(str(item.get("id")))
+            except (AttributeError, TypeError, ValueError):
+                continue
+            records.append((
+                scan_id,
+                item_id,
+                chart_mode,
+                snapshot_date,
+                country_code,
+                region_name or country_code.upper(),
+                location_key,
+                song_key,
+                str(song.get("id") or ""),
+                isrc or None,
+                song_name,
+                song.get("artist_name"),
+                song.get("artwork_url"),
+                song.get("link"),
+                rank,
+                rank,
+            ))
+    return records
 
 
 async def _upsert_item_and_snapshot(user_id, item, payload):
@@ -387,3 +444,88 @@ def list_shared_items():
 
 def shared_history(item_id, limit):
     return _run(_shared_history(item_id, limit))
+
+
+async def _save_shared_chart_matches(scan_id, chart_mode, matches):
+    records = _chart_history_records(scan_id, chart_mode, matches)
+    if not records:
+        return 0
+    pool = await _get_pool()
+    async with pool.acquire() as connection:
+        await connection.executemany(
+            """
+            INSERT INTO public.music_tracker_chart_history
+                (scan_id, tracked_item_id, chart_mode, snapshot_date, country_code,
+                 region_name, location_key, song_key, song_id, isrc, song_name,
+                 artist_name, artwork_url, link, rank, best_rank)
+            VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
+            ON CONFLICT (chart_mode, tracked_item_id, snapshot_date, location_key, song_key)
+            DO UPDATE SET scan_id = EXCLUDED.scan_id,
+                          country_code = EXCLUDED.country_code,
+                          region_name = EXCLUDED.region_name,
+                          song_id = EXCLUDED.song_id,
+                          isrc = EXCLUDED.isrc,
+                          song_name = EXCLUDED.song_name,
+                          artist_name = EXCLUDED.artist_name,
+                          artwork_url = EXCLUDED.artwork_url,
+                          link = EXCLUDED.link,
+                          rank = EXCLUDED.rank,
+                          best_rank = LEAST(music_tracker_chart_history.best_rank, EXCLUDED.best_rank),
+                          captured_at = now()
+            """,
+            records,
+        )
+    return len(records)
+
+
+async def _shared_chart_history(chart_mode, scan_id):
+    pool = await _get_pool()
+    rows = await pool.fetch(
+        """
+        WITH ranked AS (
+            SELECT h.*,
+                   MIN(h.best_rank) OVER (PARTITION BY h.location_key, h.song_key) AS peak_rank,
+                   ROW_NUMBER() OVER (
+                       PARTITION BY h.location_key, h.song_key
+                       ORDER BY h.captured_at DESC, h.id DESC
+                   ) AS latest_row
+            FROM public.music_tracker_chart_history AS h
+            INNER JOIN public.music_tracker_shared_items AS tracked
+                ON tracked.id = h.tracked_item_id
+            WHERE h.chart_mode = $1
+        )
+        SELECT country_code, region_name, song_id, isrc, song_name, artist_name,
+               artwork_url, link, rank, peak_rank, scan_id, captured_at
+        FROM ranked
+        WHERE latest_row = 1
+        ORDER BY song_name, region_name
+        """,
+        chart_mode,
+    )
+    return [
+        {
+            "region": row["region_name"],
+            "country_code": row["country_code"],
+            "rank": row["rank"] if row["scan_id"] == scan_id else None,
+            "peak_rank": row["peak_rank"],
+            "current": row["scan_id"] == scan_id,
+            "last_seen_at": row["captured_at"].isoformat(),
+            "song": {
+                "id": row["song_id"],
+                "isrc": row["isrc"],
+                "name": row["song_name"],
+                "artist_name": row["artist_name"],
+                "artwork_url": row["artwork_url"],
+                "link": row["link"],
+            },
+        }
+        for row in rows
+    ]
+
+
+def save_shared_chart_matches(scan_id, chart_mode, matches):
+    return _run(_save_shared_chart_matches(scan_id, chart_mode, matches))
+
+
+def shared_chart_history(chart_mode, scan_id):
+    return _run(_shared_chart_history(chart_mode, scan_id))

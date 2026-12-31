@@ -59,7 +59,7 @@ function makeSongLink(song, className) {
   return title;
 }
 
-function makeRow(song, rank, showArtwork = false) {
+function makeRow(song, rank, showArtwork = false, peakRank = null) {
   const row = document.createElement("div");
   row.className = "group-row";
   const rankCell = document.createElement("span");
@@ -76,7 +76,10 @@ function makeRow(song, rank, showArtwork = false) {
   artist.textContent = song?.artist_name || "Unknown artist";
   copy.append(artist);
   songCell.append(copy);
-  row.append(rankCell, songCell);
+  const peakCell = document.createElement("span");
+  peakCell.className = "peak-rank";
+  peakCell.textContent = peakRank ? `#${peakRank}` : "—";
+  row.append(rankCell, songCell, peakCell);
   return row;
 }
 
@@ -84,7 +87,7 @@ function groupBySong(matches) {
   const songs = new Map();
   for (const match of matches) {
     const song = match.song || {};
-    const key = song.id || `${song.name || ""}\u0000${song.artist_name || ""}`.toLocaleLowerCase();
+    const key = song.isrc || `${song.name || ""}\u0000${song.artist_name || ""}`.toLocaleLowerCase();
     if (!songs.has(key)) songs.set(key, { song, regions: [] });
     songs.get(key).regions.push(match);
   }
@@ -102,7 +105,7 @@ function groupByRegion(matches) {
   return [...regions.values()].sort((left, right) => left.name.localeCompare(right.name, undefined, { sensitivity: "base" }));
 }
 
-function makeGroupCard(titleText, subtitleText, countText, rows, song = null) {
+function makeGroupCard(titleText, subtitleText, countText, rows, song = null, currentCount = null) {
   const card = document.createElement("article");
   card.className = "group-card";
   const header = document.createElement("header");
@@ -124,6 +127,12 @@ function makeGroupCard(titleText, subtitleText, countText, rows, song = null) {
     subtitle.textContent = subtitleText;
     copy.append(subtitle);
   }
+  if (currentCount !== null) {
+    const current = document.createElement("span");
+    current.className = "group-current";
+    current.textContent = `${currentCount} current`;
+    copy.append(current);
+  }
   identity.append(copy);
   const count = document.createElement("span");
   count.className = "count-badge";
@@ -136,13 +145,17 @@ function makeGroupCard(titleText, subtitleText, countText, rows, song = null) {
   const middleLabel = document.createElement("span");
   middleLabel.textContent = activeView === "song" ? "Region" : "Song";
   labels.append(middleLabel);
+  const peakLabel = document.createElement("span");
+  peakLabel.className = "peak-rank";
+  peakLabel.textContent = "Peak";
+  labels.append(peakLabel);
   card.append(header, labels, ...rows);
   return card;
 }
 
 function renderSongView(list) {
   for (const group of groupBySong(chartMatches)) {
-    const regions = group.regions.sort((a, b) => (a.rank || 999) - (b.rank || 999));
+    const regions = group.regions.sort((a, b) => (a.rank || 999) - (b.rank || 999) || (a.peak_rank || 999) - (b.peak_rank || 999));
     const rows = regions.map((match) => {
       const row = document.createElement("div");
       row.className = "group-row";
@@ -152,17 +165,28 @@ function renderSongView(list) {
       const region = document.createElement("span");
       region.className = "region";
       region.textContent = match.country_code === "global" ? "Global" : `${match.country_code || ""} · ${match.region || "Unknown region"}`;
-      row.append(rank, region);
+      const peak = document.createElement("span");
+      peak.className = "peak-rank";
+      peak.textContent = match.peak_rank ? `#${match.peak_rank}` : "—";
+      row.append(rank, region, peak);
       return row;
     });
-    list.append(makeGroupCard(group.song.name || "Unknown song", group.song.artist_name || "Unknown artist", `${regions.length} ${regions.length === 1 ? "region" : "regions"}`, rows, group.song));
+    const currentCount = regions.filter((match) => match.current).length;
+    list.append(makeGroupCard(
+      group.song.name || "Unknown song",
+      group.song.artist_name || "Unknown artist",
+      `${regions.length} ${regions.length === 1 ? "region" : "regions"}`,
+      rows,
+      group.song,
+      currentCount,
+    ));
   }
 }
 
 function renderRegionView(list) {
   for (const group of groupByRegion(chartMatches)) {
-    const songs = group.songs.sort((a, b) => (a.rank || 999) - (b.rank || 999));
-    const rows = songs.map((match) => makeRow(match.song, match.rank, true));
+    const songs = group.songs.sort((a, b) => (a.rank || a.peak_rank || 999) - (b.rank || b.peak_rank || 999));
+    const rows = songs.map((match) => makeRow(match.song, match.rank, true, match.peak_rank));
     list.append(makeGroupCard(group.name, group.code === "global" ? "GLOBAL CHART" : activeChartLabel.toUpperCase(), `${songs.length} ${songs.length === 1 ? "match" : "matches"}`, rows));
   }
 }
@@ -181,14 +205,27 @@ function renderMatches() {
   else renderRegionView(list);
 }
 
-async function fetchScanBatch(offset, chartMode) {
+async function fetchScanBatch(offset, chartMode, scanId = null) {
   const params = new URLSearchParams({ offset: String(offset), limit: String(BATCH_SIZE), chart_mode: chartMode });
+  if (scanId) params.set("scan_id", scanId);
   const response = await fetch(`/tracker/public/live-filter?${params}`, {
     headers: { Accept: "application/json" },
   });
   const body = await response.json().catch(() => ({}));
   if (!response.ok) {
     throw new Error(body.error || `Chart batch failed with HTTP ${response.status}.`);
+  }
+  return body;
+}
+
+async function fetchChartHistory(chartMode, scanId) {
+  const params = new URLSearchParams({ chart_mode: chartMode, scan_id: scanId });
+  const response = await fetch(`/tracker/public/live-filter/history?${params}`, {
+    headers: { Accept: "application/json" },
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(body.error || `Chart history failed with HTTP ${response.status}.`);
   }
   return body;
 }
@@ -210,26 +247,44 @@ async function runScan() {
     let scannedRegions = 0;
     let unavailableRegions = 0;
     let scannedAt = new Date().toISOString();
+    let scanId = null;
+    const liveMatches = [];
     do {
-      const body = await fetchScanBatch(offset, chartMode);
+      const body = await fetchScanBatch(offset, chartMode, scanId);
+      scanId = scanId || body.scan_id;
+      if (!scanId) throw new Error("The scan did not return a history identifier. Please try again.");
       totalRegions = body.total_regions || 0;
       scannedRegions += body.scanned_regions || 0;
       unavailableRegions += (body.failed_regions || []).length;
-      chartMatches.push(...(body.matches || []));
+      liveMatches.push(...(body.matches || []));
       offset = body.next_offset || 0;
       scannedAt = body.scanned_at || scannedAt;
       showLoading(`Scanned ${scannedRegions} of ${totalRegions} regions…`);
       if (!body.has_more) break;
     } while (true);
 
-    chartMatches.sort((left, right) => left.region.localeCompare(right.region) || (left.rank || 999) - (right.rank || 999));
-    $("#summaryTitle").textContent = `${chartMatches.length} ${chartLabel} ${chartMatches.length === 1 ? "match" : "matches"}`;
+    let historyWarning = "";
+    try {
+      const history = await fetchChartHistory(chartMode, scanId);
+      const savedMatches = Array.isArray(history.matches) ? history.matches : [];
+      if (savedMatches.length || !liveMatches.length) {
+        chartMatches = savedMatches;
+      } else {
+        chartMatches = liveMatches.map((match) => ({ ...match, current: true, peak_rank: match.rank }));
+        historyWarning = "The live scan finished, but saved chart history could not be loaded.";
+      }
+    } catch {
+      chartMatches = liveMatches.map((match) => ({ ...match, current: true, peak_rank: match.rank }));
+      historyWarning = "The live scan finished, but saved chart history could not be loaded.";
+    }
+    chartMatches.sort((left, right) => left.region.localeCompare(right.region) || (left.rank || left.peak_rank || 999) - (right.rank || right.peak_rank || 999));
+    $("#summaryTitle").textContent = `${chartMatches.length} ${chartLabel} ${chartMatches.length === 1 ? "placement" : "placements"}`;
     const locationLabel = chartMode === "city_top_25" ? "cities" : "regions";
-    $("#summaryDetail").textContent = `${scannedRegions} of ${totalRegions} ${locationLabel} scanned${unavailableRegions ? ` · ${unavailableRegions} unavailable` : ""}`;
+    $("#summaryDetail").textContent = `${scannedRegions} of ${totalRegions} ${locationLabel} scanned · past placements retained${unavailableRegions ? ` · ${unavailableRegions} unavailable` : ""}`;
     $("#scanTime").textContent = `Scanned ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(scannedAt))}`;
     $("#results").hidden = false;
     renderMatches();
-    setStatus("Regional chart scan complete.");
+    setStatus(historyWarning || "Regional chart scan complete.", historyWarning ? "error" : "");
   } catch (error) {
     setStatus(error.message || "The regional chart scan failed. Please try again.", "error");
   } finally {

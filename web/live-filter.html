@@ -65,9 +65,11 @@
       .artwork { flex: 0 0 auto; width: 44px; height: 44px; border-radius: 7px; object-fit: cover; background: var(--panel); }
       .group-copy { min-width: 0; display: grid; gap: 4px; }
       .group-title { overflow: hidden; font-size: 14px; font-weight: 640; text-overflow: ellipsis; white-space: nowrap; }
-      .group-subtitle { overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
-      .count-badge { flex: 0 0 auto; padding: 5px 8px; border-radius: 6px; background: color-mix(in srgb, var(--accent) 12%, var(--panel)); color: var(--accent); font-size: 11px; font-weight: 650; white-space: nowrap; }
-      .group-labels, .group-row { display: grid; grid-template-columns: 48px minmax(0, 1fr); align-items: center; gap: 8px; }
+        .group-subtitle { overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
+        .group-current { color: var(--muted); font-size: 10px; }
+        .count-badge { flex: 0 0 auto; padding: 5px 8px; border-radius: 6px; background: color-mix(in srgb, var(--accent) 12%, var(--panel)); color: var(--accent); font-size: 11px; font-weight: 650; white-space: nowrap; }
+        .group-labels, .group-row { display: grid; grid-template-columns: 48px minmax(0, 1fr) 48px; align-items: center; gap: 8px; }
+
       .group-labels { padding: 9px 14px; border-bottom: 1px solid var(--line); color: var(--muted); font-size: 10px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; }
       .group-row { min-height: 46px; padding: 8px 14px; border-bottom: 1px solid var(--line); font-size: 12px; }
       .group-row:last-child { border-bottom: 0; }
@@ -77,8 +79,10 @@
       .row-title { overflow: hidden; font-weight: 610; text-overflow: ellipsis; white-space: nowrap; }
       .row-artist { overflow: hidden; color: var(--muted); font-size: 11px; text-overflow: ellipsis; white-space: nowrap; }
       .rank { color: var(--ink); font-size: 12px; font-weight: 680; }
-      .region { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
-      .group-title, .row-title { color: inherit; text-decoration: none; }
+        .region { overflow: hidden; color: var(--muted); text-overflow: ellipsis; white-space: nowrap; }
+        .peak-rank { color: var(--muted); font-size: 11px; text-align: right; }
+        .group-title, .row-title { color: inherit; text-decoration: none; }
+
       .group-title:hover, .row-title:hover { color: var(--accent); }
       :focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
       @media (max-width: 760px) {
@@ -97,7 +101,7 @@
         .match-list { padding: 0 12px 12px; }
         .filters { margin: 14px 12px; }
         .group-head { padding: 12px; }
-        .group-labels, .group-row { padding-right: 12px; padding-left: 12px; }
+        .group-labels, .group-row { grid-template-columns: 42px minmax(0, 1fr) 38px; padding-right: 12px; padding-left: 12px; }
         .artwork { width: 40px; height: 40px; }
         .group-title { font-size: 13px; }
       }
@@ -119,7 +123,7 @@
       <main>
         <p class="eyebrow">Worldwide chart scan</p>
         <h1>Where are your picks charting?</h1>
-        <p class="intro">Choose an Apple Music chart and scan regions or cities for songs and artists in the shared public watchlist. Results include their rank and location. No sign-in required.</p>
+        <p class="intro">Choose an Apple Music chart and scan regions or cities for songs and artists in the shared public watchlist. Each scan saves the day’s placements so past regions and peak ranks remain visible. No sign-in required.</p>
         <div class="control-row">
           <div class="control-actions">
             <label class="chart-label" for="chartSelect">Chart</label>
@@ -133,7 +137,7 @@
             </select>
             <button class="scan-button" id="scanButton" type="button">Scan regions</button>
           </div>
-          <p class="scan-info" id="scanInfo">Scans each available region or city · Chart availability varies by location</p>
+          <p class="scan-info" id="scanInfo">Daily chart history · current rank and best peak kept per region</p>
         </div>
         <section class="panel" aria-label="Live chart matches">
           <div class="status" id="scanStatus" role="status" aria-live="polite">Ready to scan the shared watchlist.</div>
