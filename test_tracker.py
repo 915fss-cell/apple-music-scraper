@@ -1,6 +1,39 @@
+from datetime import date
+from uuid import UUID
+
 import tracker_routes
+import tracker_store
 from tracker_routes import _chart_match_key, _tracked_matches_for_song
 from tracker_store import _diff_payload
+
+
+def test_chart_history_records_are_daily_and_match_tracked_items():
+    scan_id = UUID("12345678-1234-5678-1234-567812345678")
+    matches = [{
+        "region": "South Korea",
+        "country_code": "KR",
+        "rank": 7,
+        "song": {
+            "id": "regional-song-id",
+            "isrc": "USABC1234567",
+            "name": "Example Song",
+            "artist_name": "Example Artist",
+        },
+        "matched_items": [
+            {"id": "12345678-1234-5678-1234-567812345679"},
+            {"id": "12345678-1234-5678-1234-567812345680"},
+        ],
+    }]
+
+    records = tracker_store._chart_history_records(
+        scan_id, "top_songs", matches, date(2026, 12, 31)
+    )
+
+    assert len(records) == 2
+    assert records[0][0] == scan_id
+    assert records[0][2:4] == ("top_songs", date(2026, 12, 31))
+    assert records[0][5:8] == ("South Korea", "kr", "isrc:usabc1234567")
+    assert records[0][14] == 7
 
 
 def test_first_snapshot_is_marked_as_baseline():

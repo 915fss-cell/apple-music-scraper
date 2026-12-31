@@ -6,7 +6,7 @@ import re
 import unicodedata
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime, timezone
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from bottle import request, response, route
 
@@ -483,7 +483,7 @@ def _matched_chart_items(chart_mode, item, songs_by_id, songs_by_name, artists_b
     return list({tracked["id"]: tracked for tracked in matched}.values())
 
 
-def _scan_shared_batch(tracked_items, offset, limit, chart_mode=DAILY_TOP_100):
+def _scan_shared_batch(tracked_items, offset, limit, chart_mode=DAILY_TOP_100, scan_id=None):
     regions = _chart_scan_regions(chart_mode)
     if offset > len(regions):
         return None, _json_response({"error": "The requested chart batch is out of range."}, 400)
@@ -526,6 +526,7 @@ def _scan_shared_batch(tracked_items, offset, limit, chart_mode=DAILY_TOP_100):
                             "rank": chart_item.get("rank"),
                             "song": {
                                 "id": str(chart_item.get("id") or ""),
+                                "isrc": chart_item.get("isrc"),
                                 "name": chart_item.get("name"),
                                 "artist_name": chart_item.get("artist_name") or chart_item.get("artist_names") or chart_item.get("curator_name"),
                                 "artwork_url": ((chart_item.get("artwork") or {}).get("link")),
@@ -546,6 +547,7 @@ def _scan_shared_batch(tracked_items, offset, limit, chart_mode=DAILY_TOP_100):
         "next_offset": next_offset,
         "has_more": next_offset < len(regions),
         "scanned_at": datetime.now(timezone.utc).isoformat(),
+        "scan_id": str(scan_id) if scan_id else None,
         "tracked_count": len(tracked_items),
     }, None
 
@@ -563,10 +565,43 @@ def public_tracker_live_filter():
     limit = int(raw_limit)
     if limit < 1 or limit > 10 or offset > 10000:
         return _json_response({"error": "Chart batch values are out of range."}, 400)
+
+    raw_scan_id = request.query.getunicode("scan_id")
+    if raw_scan_id:
+        try:
+            scan_id = UUID(raw_scan_id)
+        except (TypeError, ValueError):
+            return _json_response({"error": "The chart scan identifier is invalid."}, 400)
+    elif offset == 0:
+        scan_id = uuid4()
+    else:
+        return _json_response({"error": "Start a chart scan with its first batch."}, 400)
+
     try:
         tracked_items = tracker_store.list_shared_items()
-        result, error = _scan_shared_batch(tracked_items, offset, limit, chart_mode)
+        result, error = _scan_shared_batch(tracked_items, offset, limit, chart_mode, scan_id)
+        if error:
+            return error
+        tracker_store.save_shared_chart_matches(scan_id, chart_mode, result["matches"])
     except Exception:
-        logger.exception("Could not prepare shared live chart scan")
+        logger.exception("Could not prepare or save shared live chart scan")
         return _json_response({"error": "The shared chart scan is temporarily unavailable."}, 503)
-    return error or _json_response(result)
+    return _json_response(result)
+
+
+@route("/tracker/public/live-filter/history", method="GET")
+def public_tracker_chart_history():
+    chart_mode = request.query.getunicode("chart_mode") or DAILY_TOP_100
+    if chart_mode not in CHART_MODES:
+        return _json_response({"error": "Choose a supported Apple Music chart."}, 400)
+    raw_scan_id = request.query.getunicode("scan_id")
+    try:
+        scan_id = UUID(raw_scan_id or "")
+    except (TypeError, ValueError):
+        return _json_response({"error": "The chart scan identifier is invalid."}, 400)
+    try:
+        matches = tracker_store.shared_chart_history(chart_mode, scan_id)
+    except Exception:
+        logger.exception("Could not load shared chart history")
+        return _json_response({"error": "The chart history is temporarily unavailable."}, 503)
+    return _json_response({"matches": matches, "chart_mode": chart_mode, "scan_id": str(scan_id)})
