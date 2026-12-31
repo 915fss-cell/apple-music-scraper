@@ -9,7 +9,7 @@ function renderChartFilterButtons() {
   const select = $("#chartFilter");
   const group = $("#chartFilterButtons");
   const options = Array.from(select.options, ({ value, textContent }) => ({ value, label: textContent }))
-    .filter(({ value, label }) => value || label !== "Choose a chart");
+    .filter(({ label }) => label !== "All chart types" && label !== "Choose a chart");
   group.replaceChildren(...options.map(({ value, label }) => {
     const button = document.createElement("button");
     button.type = "button";
