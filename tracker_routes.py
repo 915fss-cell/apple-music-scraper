@@ -613,14 +613,24 @@ def public_tracker_chart_scans():
     if chart_mode is not None and chart_mode not in CHART_MODES:
         return _json_response({"error": "Choose a supported Apple Music chart."}, 400)
     raw_limit = request.query.getunicode("limit") or "50"
-    if not re.fullmatch(r"[0-9]{1,3}", raw_limit):
+    if not re.fullmatch(r"[0-9]{1,4}", raw_limit):
         return _json_response({"error": "The scan limit must be a whole number."}, 400)
     limit = int(raw_limit)
-    if limit < 1 or limit > 100:
+    if limit < 1 or limit > 2000:
         return _json_response({"error": "The scan limit is out of range."}, 400)
+    raw_snapshot_date = request.query.getunicode("snapshot_date") or None
+    if raw_snapshot_date is not None:
+        if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", raw_snapshot_date):
+            return _json_response({"error": "The snapshot date must use YYYY-MM-DD."}, 400)
+        try:
+            snapshot_date = datetime.strptime(raw_snapshot_date, "%Y-%m-%d").date()
+        except ValueError:
+            return _json_response({"error": "The snapshot date must use YYYY-MM-DD."}, 400)
+    else:
+        snapshot_date = None
 
     try:
-        scans = tracker_store.shared_chart_scans(chart_mode, limit)
+        scans = tracker_store.shared_chart_scans(chart_mode, limit, snapshot_date)
     except Exception:
         logger.exception("Could not load saved shared chart scans")
         return _json_response({"error": "Saved chart history is temporarily unavailable."}, 503)

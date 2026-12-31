@@ -459,7 +459,7 @@ async def _save_shared_chart_matches(scan_id, chart_mode, matches):
                  region_name, location_key, song_key, song_id, isrc, song_name,
                  artist_name, artwork_url, link, rank, best_rank)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16)
-            ON CONFLICT (chart_mode, tracked_item_id, snapshot_date, location_key, song_key)
+            ON CONFLICT (chart_mode, scan_id, tracked_item_id, location_key, song_key)
             DO UPDATE SET scan_id = EXCLUDED.scan_id,
                           country_code = EXCLUDED.country_code,
                           region_name = EXCLUDED.region_name,
@@ -531,7 +531,7 @@ def shared_chart_history(chart_mode, scan_id):
     return _run(_shared_chart_history(chart_mode, scan_id))
 
 
-async def _shared_chart_scans(chart_mode, limit):
+async def _shared_chart_scans(chart_mode, limit, snapshot_date=None):
     pool = await _get_pool()
     rows = await pool.fetch(
         """
@@ -541,11 +541,13 @@ async def _shared_chart_scans(chart_mode, limit):
                COUNT(DISTINCT location_key) AS region_count
         FROM public.music_tracker_chart_history
         WHERE ($1::text IS NULL OR chart_mode = $1)
+          AND ($2::date IS NULL OR snapshot_date = $2::date)
         GROUP BY scan_id, chart_mode, snapshot_date
         ORDER BY MAX(captured_at) DESC, scan_id DESC
-        LIMIT $2
+        LIMIT $3
         """,
         chart_mode,
+        snapshot_date,
         limit,
     )
     return [
@@ -561,8 +563,8 @@ async def _shared_chart_scans(chart_mode, limit):
     ]
 
 
-def shared_chart_scans(chart_mode=None, limit=50):
-    return _run(_shared_chart_scans(chart_mode, limit))
+def shared_chart_scans(chart_mode=None, limit=50, snapshot_date=None):
+    return _run(_shared_chart_scans(chart_mode, limit, snapshot_date))
 
 
 async def _shared_chart_scan(scan_id):

@@ -7,7 +7,7 @@ from tracker_routes import _chart_match_key, _tracked_matches_for_song
 from tracker_store import _diff_payload
 
 
-def test_chart_history_records_are_daily_and_match_tracked_items():
+def test_chart_history_records_keep_scan_id_and_match_tracked_items():
     scan_id = UUID("12345678-1234-5678-1234-567812345678")
     matches = [{
         "region": "South Korea",
@@ -34,6 +34,13 @@ def test_chart_history_records_are_daily_and_match_tracked_items():
     assert records[0][2:4] == ("top_songs", date(2026, 12, 31))
     assert records[0][5:8] == ("South Korea", "kr", "isrc:usabc1234567")
     assert records[0][14] == 7
+
+    later_scan_id = UUID("12345678-1234-5678-1234-567812345681")
+    later_records = tracker_store._chart_history_records(
+        later_scan_id, "top_songs", matches, date(2026, 12, 31)
+    )
+    assert later_records[0][0] != records[0][0]
+    assert later_records[0][3] == records[0][3]
 
 
 def test_first_snapshot_is_marked_as_baseline():
