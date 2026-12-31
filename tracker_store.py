@@ -7,6 +7,7 @@ import unicodedata
 from concurrent.futures import TimeoutError as FutureTimeout
 from datetime import date, datetime, timezone
 from uuid import UUID
+from zoneinfo import ZoneInfo
 
 import asyncpg
 
@@ -57,9 +58,17 @@ def _normalize_chart_value(value):
     return " ".join("".join(character.casefold() if character.isalnum() else " " for character in normalized).split())
 
 
+_KST = ZoneInfo("Asia/Seoul")
+
+
+def _kst_today(now=None):
+    current = now or datetime.now(timezone.utc)
+    return current.astimezone(_KST).date()
+
+
 def _chart_history_records(scan_id, chart_mode, matches, snapshot_date=None):
     scan_id = scan_id if isinstance(scan_id, UUID) else UUID(str(scan_id))
-    snapshot_date = snapshot_date or datetime.now(timezone.utc).date()
+    snapshot_date = snapshot_date or _kst_today()
     records = []
     for match in matches:
         song = match.get("song") or {}
@@ -535,14 +544,15 @@ async def _shared_chart_scans(chart_mode, limit, snapshot_date=None):
     pool = await _get_pool()
     rows = await pool.fetch(
         """
-        SELECT scan_id, chart_mode, snapshot_date,
+        SELECT scan_id, chart_mode,
+               (MAX(captured_at) AT TIME ZONE 'Asia/Seoul')::date AS snapshot_date,
                MAX(captured_at) AS scanned_at,
                COUNT(DISTINCT (location_key, song_key)) AS placement_count,
                COUNT(DISTINCT location_key) AS region_count
         FROM public.music_tracker_chart_history
         WHERE ($1::text IS NULL OR chart_mode = $1)
-          AND ($2::date IS NULL OR snapshot_date = $2::date)
-        GROUP BY scan_id, chart_mode, snapshot_date
+        GROUP BY scan_id, chart_mode
+        HAVING ($2::date IS NULL OR (MAX(captured_at) AT TIME ZONE 'Asia/Seoul')::date = $2::date)
         ORDER BY MAX(captured_at) DESC, scan_id DESC
         LIMIT $3
         """,
@@ -573,13 +583,14 @@ async def _shared_chart_scan(scan_id):
     async with pool.acquire() as connection:
         scan = await connection.fetchrow(
             """
-            SELECT scan_id, chart_mode, snapshot_date,
+            SELECT scan_id, chart_mode,
+                   (MAX(captured_at) AT TIME ZONE 'Asia/Seoul')::date AS snapshot_date,
                    MAX(captured_at) AS scanned_at,
                    COUNT(DISTINCT (location_key, song_key)) AS placement_count,
                    COUNT(DISTINCT location_key) AS region_count
             FROM public.music_tracker_chart_history
             WHERE scan_id = $1
-            GROUP BY scan_id, chart_mode, snapshot_date
+            GROUP BY scan_id, chart_mode
             ORDER BY MAX(captured_at) DESC
             LIMIT 1
             """,
