@@ -37,14 +37,18 @@
       .eyebrow::before { content: ""; width: 22px; height: 2px; background: var(--accent); }
       h1 { margin: 0; font-size: clamp(42px, 7vw, 72px); line-height: .98; letter-spacing: -.065em; font-weight: 650; text-wrap: balance; }
       .intro { max-width: 660px; margin: 20px 0 0; color: var(--muted); font-size: 15px; line-height: 1.6; }
-      .control-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; margin: 32px 0 18px; }
-      .control-actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+      .control-row { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 32px 0 18px; }
+      .control-actions { display: flex; flex: 1 1 100%; align-items: center; gap: 12px; flex-wrap: wrap; }
       .chart-label { margin: 0; color: var(--ink); font-size: 12px; font-weight: 650; white-space: nowrap; }
-      .chart-select { min-height: 46px; max-width: 100%; padding: 0 36px 0 13px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); color: var(--ink); font-family: inherit; font-size: 13px; font-weight: 600; }
+      .chart-filter-buttons { display: flex; flex-wrap: wrap; gap: 7px; }
+      .chart-filter-button { flex: 0 0 auto; min-height: 38px; padding: 0 13px; border: 1px solid var(--line); border-radius: 7px; background: transparent; color: var(--muted); font-size: 12px; text-align: center; }
+      .chart-filter-button:hover:not(:disabled) { border-color: var(--muted); color: var(--ink); }
+      .chart-filter-button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); color: var(--ink); }
+      .chart-filter-button:disabled { cursor: wait; opacity: .7; }
       .scan-button { display: inline-flex; align-items: center; justify-content: center; gap: 9px; min-height: 46px; padding: 0 18px; border: 0; border-radius: 8px; background: var(--accent); color: var(--ink); font-size: 13px; font-weight: 680; }
       .scan-button:hover { filter: brightness(1.08); }
       .scan-button:disabled { cursor: wait; opacity: .7; }
-      .scan-info { margin: 0; color: var(--muted); font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; text-align: right; }
+      .scan-info { flex: 1 1 100%; margin: 0; color: var(--muted); font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; text-align: right; }
       .panel { overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
       .status { min-height: 74px; display: flex; align-items: center; gap: 12px; padding: 18px; color: var(--muted); font-size: 13px; line-height: 1.5; }
       .status[hidden], .results[hidden] { display: none; }
@@ -130,8 +134,9 @@
         <p class="intro">Choose an Apple Music chart and scan regions or cities for songs and artists in the shared public watchlist. Each scan saves the day’s placements so past regions and peak ranks remain visible. No sign-in required.</p>
         <div class="control-row">
           <div class="control-actions">
-            <label class="chart-label" for="chartSelect">Chart</label>
-            <select class="chart-select" id="chartSelect">
+            <span class="chart-label" id="chartSelectLabel">Chart type</span>
+            <div class="chart-filter-buttons" id="chartFilterButtons" role="group" aria-labelledby="chartSelectLabel"></div>
+            <select id="chartSelect" hidden>
               <option value="daily_top_100">Daily Top 100</option>
               <option value="city_top_25">City Top 25</option>
               <option value="top_songs">Top Songs</option>

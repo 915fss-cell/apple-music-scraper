@@ -14,6 +14,24 @@ const CHART_LABELS = {
 const BATCH_SIZE = 10;
 const $ = (selector) => document.querySelector(selector);
 
+function renderChartButtons() {
+  const select = $("#chartSelect");
+  const group = $("#chartFilterButtons");
+  group.replaceChildren(...Array.from(select.options, ({ value, textContent }) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "chart-filter-button";
+    button.textContent = textContent;
+    button.setAttribute("aria-pressed", String(select.value === value));
+    button.disabled = select.disabled;
+    button.addEventListener("click", () => {
+      select.value = value;
+      select.dispatchEvent(new Event("change"));
+    });
+    return button;
+  }));
+}
+
 function setStatus(message, kind = "") {
   const status = $("#scanStatus");
   status.dataset.kind = kind;
@@ -251,6 +269,7 @@ async function runScan() {
   activeChartLabel = chartLabel;
   button.disabled = true;
   chartSelect.disabled = true;
+  renderChartButtons();
   $("#results").hidden = true;
   chartMatches = [];
   showLoading(`Starting a ${chartLabel} scan…`);
@@ -305,12 +324,15 @@ async function runScan() {
   } finally {
     button.disabled = false;
     chartSelect.disabled = false;
+    renderChartButtons();
   }
 }
 
 $("#chartSelect").addEventListener("change", (event) => {
   $("#scanButton").textContent = event.target.value === "city_top_25" ? "Scan cities" : "Scan regions";
+  renderChartButtons();
 });
+renderChartButtons();
 $("#scanButton").addEventListener("click", runScan);
 document.querySelectorAll(".filter-button").forEach((button) => {
   button.addEventListener("click", () => {
