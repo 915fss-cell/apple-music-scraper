@@ -16,8 +16,6 @@ import routes  # noqa: F401 (registers the API routes on Bottle's default app)
 
 app = bottle.default_app()
 
-os.makedirs("output", exist_ok=True)
-
 
 def save(name, data):
     path = os.path.join("output", name)
@@ -27,6 +25,8 @@ def save(name, data):
 
 
 if __name__ == "__main__":
+    os.makedirs("output", exist_ok=True)
+
     # a song id, an ISRC or any music.apple.com song link
     save("song_anti_hero.json", songs.details(refs.resolve_song("1649434293")))
 
