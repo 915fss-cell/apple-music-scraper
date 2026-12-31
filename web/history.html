@@ -1,0 +1,233 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#0c0c0e" />
+    <meta name="description" content="Browse saved Apple Music chart scans, placements, regions, and peak ranks." />
+    <title>Chart History · Apple Music Scraper</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --page: #0c0c0e;
+        --panel: #151518;
+        --line: #33333a;
+        --ink: #f5f5f7;
+        --muted: color-mix(in srgb, var(--ink) 62%, var(--page));
+        --accent: #ff3757;
+        font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+        background: var(--page);
+        color: var(--ink);
+        font-synthesis: none;
+        text-rendering: optimizeLegibility;
+      }
+      * { box-sizing: border-box; }
+      body { margin: 0; min-width: 320px; min-height: 100vh; background: var(--page); color: var(--ink); }
+      button, input, select { font: inherit; }
+      button, select { cursor: pointer; }
+      a { color: inherit; }
+      .shell { width: min(1120px, calc(100% - 40px)); margin: 0 auto; }
+      .topbar { min-height: 76px; display: flex; align-items: center; justify-content: space-between; border-bottom: 1px solid var(--line); }
+      .brand { display: inline-flex; align-items: center; gap: 11px; text-decoration: none; font-size: 14px; font-weight: 680; letter-spacing: -.02em; }
+      .brand-mark { display: grid; width: 30px; height: 30px; place-items: center; border-radius: 9px; background: var(--accent); color: var(--ink); font-size: 16px; }
+      .toplinks { display: flex; align-items: center; gap: 20px; color: var(--muted); font-size: 13px; }
+      .toplinks a { text-decoration: none; }
+      .toplinks a:hover, .toplinks .active { color: var(--ink); }
+      main { padding: 64px 0 84px; }
+      .eyebrow { display: flex; align-items: center; gap: 9px; margin: 0 0 18px; color: var(--accent); font: 650 11px/1.4 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .11em; text-transform: uppercase; }
+      .eyebrow::before { content: ""; width: 22px; height: 2px; background: var(--accent); }
+      h1 { margin: 0; font-size: clamp(42px, 7vw, 70px); line-height: .98; letter-spacing: -.065em; font-weight: 650; text-wrap: balance; }
+      .intro { max-width: 640px; margin: 20px 0 0; color: var(--muted); font-size: 15px; line-height: 1.6; }
+      .calendar-panel { margin-top: 36px; padding: 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+      .calendar-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+      .calendar-heading { display: grid; gap: 5px; }
+      .calendar-kicker { margin: 0; color: var(--muted); font: 10px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .08em; text-transform: uppercase; }
+      .calendar-month { margin: 0; font-size: 21px; font-weight: 650; letter-spacing: -.035em; }
+      .calendar-actions { display: flex; align-items: center; gap: 8px; }
+      .calendar-nav, .calendar-clear { min-height: 36px; border: 1px solid var(--line); border-radius: 7px; background: transparent; color: var(--ink); }
+      .calendar-nav { width: 38px; font-size: 16px; }
+      .calendar-clear { padding: 0 11px; color: var(--muted); font-size: 11px; }
+      .calendar-nav:hover, .calendar-clear:hover { border-color: var(--muted); }
+      .calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-top: 20px; }
+      .calendar-weekday { padding: 5px 0; color: var(--muted); font: 10px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; text-transform: uppercase; }
+      .calendar-day { position: relative; display: grid; min-height: 62px; place-items: start; padding: 9px; border: 1px solid transparent; border-radius: 8px; background: color-mix(in srgb, var(--page) 55%, var(--panel)); color: var(--muted); text-align: left; }
+      .calendar-day:not(:disabled):hover { border-color: var(--muted); color: var(--ink); }
+      .calendar-day:disabled { cursor: default; background: transparent; }
+      .calendar-day.has-results { border-color: color-mix(in srgb, var(--accent) 36%, var(--line)); background: color-mix(in srgb, var(--accent) 18%, var(--panel)); color: var(--ink); }
+      .calendar-day.has-results::after { position: absolute; right: 9px; bottom: 9px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); content: ""; }
+      .calendar-day[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
+      .calendar-legend { display: flex; align-items: center; gap: 8px; margin: 14px 0 0; color: var(--muted); font-size: 11px; }
+      .calendar-legend::before { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); content: ""; }
+      .workspace { display: grid; grid-template-columns: minmax(260px, .78fr) minmax(0, 1.42fr); align-items: start; gap: 16px; margin-top: 18px; }
+      .panel { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+      .panel-head { display: flex; min-height: 58px; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
+      .panel-title { margin: 0; font-size: 13px; font-weight: 650; }
+      .sr-only { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; clip-path: inset(50%); border: 0; }
+      .scan-total, .mono { color: var(--muted); font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .scan-controls { display: grid; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+      .control-label { color: var(--muted); font-size: 11px; font-weight: 620; }
+      select, input { width: 100%; min-height: 42px; padding: 0 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--page); color: var(--ink); font-size: 12px; }
+      input::placeholder { color: var(--muted); opacity: .8; }
+      select:focus-visible, input:focus-visible, button:focus-visible, a:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+      .scan-list { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; background: var(--line); }
+      .scan-list li { min-width: 0; background: var(--panel); }
+      .scan-button { display: grid; width: 100%; gap: 9px; padding: 14px 16px; border: 0; border-left: 3px solid transparent; background: var(--panel); color: var(--ink); text-align: left; }
+      .scan-button:hover { background: color-mix(in srgb, var(--panel) 76%, var(--page)); }
+      .scan-button[aria-pressed="true"] { border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--panel)); }
+      .scan-topline, .scan-meta { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+      .scan-name { font-size: 13px; font-weight: 650; }
+      .scan-date { color: var(--muted); font: 10px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; }
+      .scan-meta { justify-content: flex-start; color: var(--muted); font: 10px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .scan-meta span + span::before { content: "·"; margin-right: 8px; color: var(--line); }
+      .empty-state, .status { margin: 0; padding: 20px 16px; color: var(--muted); font-size: 12px; line-height: 1.6; }
+      .status[data-kind="error"] { color: var(--accent); }
+      .status[hidden], .detail-content[hidden] { display: none; }
+      .detail-head { align-items: flex-start; padding: 18px; }
+      .detail-identity { display: grid; gap: 6px; }
+      .detail-identity h2 { margin: 0; font-size: 20px; letter-spacing: -.035em; }
+      .detail-identity p { margin: 0; color: var(--muted); font-size: 11px; line-height: 1.5; }
+      .refresh-button { flex: none; min-height: 34px; padding: 0 11px; border: 1px solid var(--line); border-radius: 7px; background: transparent; color: var(--muted); font-size: 11px; }
+      .refresh-button:hover { border-color: var(--muted); color: var(--ink); }
+      .detail-tools { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 13px 16px; border-bottom: 1px solid var(--line); }
+      .result-count { margin: 0; color: var(--muted); font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
+      .search-field { width: min(280px, 55%); min-height: 36px; }
+      .table-wrap { max-height: 640px; overflow: auto; }
+      table { width: 100%; border-collapse: collapse; text-align: left; }
+      th { position: sticky; top: 0; z-index: 1; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--panel); color: var(--muted); font-size: 10px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; }
+      td { padding: 11px 14px; border-bottom: 1px solid var(--line); font-size: 12px; vertical-align: middle; }
+      tbody tr:last-child td { border-bottom: 0; }
+      .region-cell { min-width: 132px; color: var(--muted); }
+      .song-cell { min-width: 180px; }
+      .song-title { display: block; overflow: hidden; max-width: 360px; color: var(--ink); font-weight: 620; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
+      .song-title:hover { color: var(--accent); }
+      .song-artist { display: block; overflow: hidden; max-width: 360px; margin-top: 3px; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
+      .rank-cell { width: 66px; font-weight: 680; white-space: nowrap; }
+      .peak-cell { width: 74px; color: var(--muted); white-space: nowrap; }
+      .no-results { padding: 24px 16px; }
+      @media (max-width: 760px) {
+        .shell { width: min(100% - 28px, 560px); }
+        .topbar { min-height: 66px; }
+        .toplinks { gap: 12px; }
+        main { padding-top: 48px; }
+        .workspace { grid-template-columns: minmax(0, 1fr); margin-top: 16px; }
+        .calendar-panel { margin-top: 28px; padding: 16px; }
+        .calendar-grid { gap: 4px; }
+        .calendar-day { min-height: 52px; padding: 7px; }
+        .scan-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+        .scan-list li { min-width: 0; }
+        .scan-button { min-height: 86px; padding: 12px; }
+        .scan-topline { align-items: flex-start; flex-direction: column; gap: 4px; }
+        .detail-head { padding: 16px; }
+      }
+      @media (max-width: 480px) {
+        .shell { width: min(100% - 24px, 560px); }
+        .brand { gap: 8px; font-size: 12px; }
+        .brand-mark { width: 28px; height: 28px; }
+        .toplinks { gap: 10px; font-size: 11px; }
+        .calendar-panel { padding: 13px; }
+        .calendar-month { font-size: 18px; }
+        .calendar-actions { gap: 5px; }
+        .calendar-day { min-height: 44px; padding: 6px; font-size: 11px; }
+        .calendar-day.has-results::after { right: 6px; bottom: 6px; width: 6px; height: 6px; }
+        .scan-list { grid-template-columns: minmax(0, 1fr); }
+        .scan-button { min-height: 0; }
+        .scan-topline { align-items: center; flex-direction: row; }
+        .detail-tools { align-items: flex-start; flex-direction: column; }
+        .search-field { width: 100%; }
+        .table-wrap { max-height: 560px; }
+        th, td { padding-right: 10px; padding-left: 10px; }
+        .region-cell { min-width: 105px; }
+      }
+      @media (prefers-reduced-motion: reduce) { *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; } }
+    </style>
+  </head>
+  <body>
+    <div class="shell">
+      <header class="topbar">
+        <a class="brand" href="/" aria-label="Apple Music Scraper home">
+          <span class="brand-mark" aria-hidden="true">♪</span>
+          <span>Apple Music Scraper</span>
+        </a>
+        <nav class="toplinks" aria-label="Main navigation">
+          <a href="/">Tracker</a>
+          <a href="/live-filter">Live Filter</a>
+          <a class="active" href="/history" aria-current="page">History</a>
+        </nav>
+      </header>
+      <main>
+        <p class="eyebrow">Saved chart results</p>
+        <h1>Every placement, kept.</h1>
+        <p class="intro">Review regional chart results saved from previous Apple Music scans. Filter by chart, open a run, and compare each placement with its best saved rank.</p>
+        <section class="calendar-panel" aria-labelledby="calendarTitle">
+          <div class="calendar-head">
+            <div class="calendar-heading">
+              <p class="calendar-kicker">Chart activity</p>
+              <h2 class="calendar-month" id="calendarTitle" aria-live="polite"></h2>
+            </div>
+            <div class="calendar-actions">
+              <button class="calendar-clear" id="calendarClear" type="button" hidden>Clear date</button>
+              <button class="calendar-nav" id="previousMonth" type="button" aria-label="Previous month">‹</button>
+              <button class="calendar-nav" id="nextMonth" type="button" aria-label="Next month">›</button>
+            </div>
+          </div>
+          <div class="calendar-grid" id="calendarGrid" role="group" aria-label="Saved chart results calendar"></div>
+          <p class="calendar-legend">Saved chart results</p>
+        </section>
+        <div class="workspace">
+          <aside class="panel" aria-labelledby="scanListTitle">
+            <div class="panel-head">
+              <h2 class="panel-title" id="scanListTitle">Saved scans</h2>
+              <span class="scan-total" id="scanTotal">—</span>
+            </div>
+            <div class="scan-controls">
+              <label class="control-label" for="chartFilter">Chart type</label>
+              <select id="chartFilter">
+                <option value="">All chart types</option>
+                <option value="daily_top_100">Daily Top 100</option>
+                <option value="city_top_25">City Top 25</option>
+                <option value="top_songs">Top Songs</option>
+                <option value="top_albums">Top Albums</option>
+                <option value="top_playlists">Top Playlists</option>
+                <option value="top_music_videos">Top Music Videos</option>
+              </select>
+            </div>
+            <p class="status" id="scanStatus" role="status" aria-live="polite">Loading saved scans…</p>
+            <ul class="scan-list" id="scanList" aria-label="Saved chart scans"></ul>
+          </aside>
+          <section class="panel" aria-labelledby="detailTitle">
+            <div class="panel-head detail-head">
+              <div class="detail-identity">
+                <h2 id="detailTitle">Select a saved scan</h2>
+                <p id="detailMeta">Saved placements will appear here.</p>
+              </div>
+              <button class="refresh-button" id="refreshButton" type="button">Refresh</button>
+            </div>
+            <p class="status" id="detailStatus" role="status" aria-live="polite">Choose a scan to view its saved chart results.</p>
+            <div class="detail-content" id="detailContent" hidden>
+              <div class="detail-tools">
+                <p class="result-count" id="resultCount"></p>
+                <label class="sr-only" for="resultSearch">Search saved placements</label>
+                <input class="search-field" id="resultSearch" type="search" placeholder="Search song, artist, or region" autocomplete="off" />
+              </div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th scope="col">Region</th>
+                      <th scope="col">Song</th>
+                      <th scope="col">Rank</th>
+                      <th scope="col">Peak</th>
+                    </tr>
+                  </thead>
+                  <tbody id="resultsBody"></tbody>
+                </table>
+                <p class="empty-state no-results" id="resultsEmpty" hidden>No saved placements match this search.</p>
+              </div>
+            </div>
+          </section>
+        </div>
+      </main>
+    </div>
+    <script type="module" src="/history.js"></script>
+  </body>
+</html>

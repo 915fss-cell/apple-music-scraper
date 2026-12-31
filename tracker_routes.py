@@ -605,3 +605,43 @@ def public_tracker_chart_history():
         logger.exception("Could not load shared chart history")
         return _json_response({"error": "The chart history is temporarily unavailable."}, 503)
     return _json_response({"matches": matches, "chart_mode": chart_mode, "scan_id": str(scan_id)})
+
+
+@route("/tracker/public/live-filter/scans", method="GET")
+def public_tracker_chart_scans():
+    chart_mode = request.query.getunicode("chart_mode") or None
+    if chart_mode is not None and chart_mode not in CHART_MODES:
+        return _json_response({"error": "Choose a supported Apple Music chart."}, 400)
+    raw_limit = request.query.getunicode("limit") or "50"
+    if not re.fullmatch(r"[0-9]{1,3}", raw_limit):
+        return _json_response({"error": "The scan limit must be a whole number."}, 400)
+    limit = int(raw_limit)
+    if limit < 1 or limit > 100:
+        return _json_response({"error": "The scan limit is out of range."}, 400)
+
+    try:
+        scans = tracker_store.shared_chart_scans(chart_mode, limit)
+    except Exception:
+        logger.exception("Could not load saved shared chart scans")
+        return _json_response({"error": "Saved chart history is temporarily unavailable."}, 503)
+    for scan in scans:
+        scan["chart_name"] = CHART_MODES[scan["chart_mode"]][0]
+    return _json_response({"scans": scans, "chart_mode": chart_mode})
+
+
+@route("/tracker/public/live-filter/scans/<raw_scan_id>", method="GET")
+def public_tracker_chart_scan_results(raw_scan_id):
+    try:
+        scan_id = UUID(raw_scan_id)
+    except (TypeError, ValueError):
+        return _json_response({"error": "The chart scan identifier is invalid."}, 400)
+
+    try:
+        result = tracker_store.shared_chart_scan(scan_id)
+    except Exception:
+        logger.exception("Could not load saved shared chart scan results")
+        return _json_response({"error": "Saved chart results are temporarily unavailable."}, 503)
+    if result is None:
+        return _json_response({"error": "Saved chart results were not found."}, 404)
+    result["scan"]["chart_name"] = CHART_MODES[result["scan"]["chart_mode"]][0]
+    return _json_response(result)
