@@ -3,6 +3,26 @@ const state = { scans: [], selectedId: null, matches: [], scan: null, selectedDa
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const chartChoices = Array.from($("#chartFilter").options, ({ value, textContent }) => ({ value, label: textContent }));
 
+function renderChartFilterButtons() {
+  const select = $("#chartFilter");
+  const group = $("#chartFilterButtons");
+  const options = Array.from(select.options, ({ value, textContent }) => ({ value, label: textContent }))
+    .filter(({ value, label }) => value || label !== "Choose a chart");
+  group.replaceChildren(...options.map(({ value, label }) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "chart-filter-button";
+    button.textContent = label;
+    button.setAttribute("aria-pressed", String(select.value === value));
+    button.addEventListener("click", () => {
+      select.value = value;
+      select.dispatchEvent(new Event("change"));
+      renderChartFilterButtons();
+    });
+    return button;
+  }));
+}
+
 function restoreChartChoices(selectedMode = "") {
   const select = $("#chartFilter");
   select.replaceChildren(...chartChoices.map(({ value, label }) => {
@@ -12,6 +32,7 @@ function restoreChartChoices(selectedMode = "") {
     return option;
   }));
   select.value = selectedMode;
+  renderChartFilterButtons();
 }
 
 function showDateChartChoices(dateScans) {
@@ -27,6 +48,7 @@ function showDateChartChoices(dateScans) {
     option.textContent = label;
     select.append(option);
   }
+  renderChartFilterButtons();
 }
 
 function dateKey(year, month, day) {
@@ -349,5 +371,6 @@ $("#calendarClear").addEventListener("click", () => {
   renderCalendar();
   loadScans();
 });
+renderChartFilterButtons();
 renderCalendar();
 loadScans();
