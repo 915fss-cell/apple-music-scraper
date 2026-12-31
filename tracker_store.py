@@ -529,3 +529,122 @@ def save_shared_chart_matches(scan_id, chart_mode, matches):
 
 def shared_chart_history(chart_mode, scan_id):
     return _run(_shared_chart_history(chart_mode, scan_id))
+
+
+async def _shared_chart_scans(chart_mode, limit):
+    pool = await _get_pool()
+    rows = await pool.fetch(
+        """
+        SELECT scan_id, chart_mode, snapshot_date,
+               MAX(captured_at) AS scanned_at,
+               COUNT(DISTINCT (location_key, song_key)) AS placement_count,
+               COUNT(DISTINCT location_key) AS region_count
+        FROM public.music_tracker_chart_history
+        WHERE ($1::text IS NULL OR chart_mode = $1)
+        GROUP BY scan_id, chart_mode, snapshot_date
+        ORDER BY MAX(captured_at) DESC, scan_id DESC
+        LIMIT $2
+        """,
+        chart_mode,
+        limit,
+    )
+    return [
+        {
+            "scan_id": str(row["scan_id"]),
+            "chart_mode": row["chart_mode"],
+            "snapshot_date": row["snapshot_date"].isoformat(),
+            "scanned_at": row["scanned_at"].isoformat(),
+            "placement_count": int(row["placement_count"]),
+            "region_count": int(row["region_count"]),
+        }
+        for row in rows
+    ]
+
+
+def shared_chart_scans(chart_mode=None, limit=50):
+    return _run(_shared_chart_scans(chart_mode, limit))
+
+
+async def _shared_chart_scan(scan_id):
+    scan_id = scan_id if isinstance(scan_id, UUID) else UUID(str(scan_id))
+    pool = await _get_pool()
+    async with pool.acquire() as connection:
+        scan = await connection.fetchrow(
+            """
+            SELECT scan_id, chart_mode, snapshot_date,
+                   MAX(captured_at) AS scanned_at,
+                   COUNT(DISTINCT (location_key, song_key)) AS placement_count,
+                   COUNT(DISTINCT location_key) AS region_count
+            FROM public.music_tracker_chart_history
+            WHERE scan_id = $1
+            GROUP BY scan_id, chart_mode, snapshot_date
+            ORDER BY MAX(captured_at) DESC
+            LIMIT 1
+            """,
+            scan_id,
+        )
+        if scan is None:
+            return None
+
+        rows = await connection.fetch(
+            """
+            WITH scan_matches AS (
+                SELECT DISTINCT ON (location_key, song_key)
+                       chart_mode, location_key, song_key, country_code, region_name,
+                       song_id, isrc, song_name, artist_name, artwork_url, link,
+                       rank, captured_at
+                FROM public.music_tracker_chart_history
+                WHERE scan_id = $1 AND chart_mode = $2
+                ORDER BY location_key, song_key, rank ASC, captured_at DESC, id DESC
+            ), peak_ranks AS (
+                SELECT h.location_key, h.song_key, MIN(h.best_rank) AS peak_rank
+                FROM public.music_tracker_chart_history AS h
+                INNER JOIN scan_matches AS s
+                    ON s.location_key = h.location_key AND s.song_key = h.song_key
+                WHERE h.chart_mode = $2
+                GROUP BY h.location_key, h.song_key
+            )
+            SELECT s.country_code, s.region_name, s.song_id, s.isrc, s.song_name,
+                   s.artist_name, s.artwork_url, s.link, s.rank,
+                   COALESCE(p.peak_rank, s.rank) AS peak_rank, s.captured_at
+            FROM scan_matches AS s
+            LEFT JOIN peak_ranks AS p
+                ON p.location_key = s.location_key AND p.song_key = s.song_key
+            ORDER BY s.region_name, s.rank, s.song_name
+            """,
+            scan_id,
+            scan["chart_mode"],
+        )
+
+    return {
+        "scan": {
+            "scan_id": str(scan["scan_id"]),
+            "chart_mode": scan["chart_mode"],
+            "snapshot_date": scan["snapshot_date"].isoformat(),
+            "scanned_at": scan["scanned_at"].isoformat(),
+            "placement_count": int(scan["placement_count"]),
+            "region_count": int(scan["region_count"]),
+        },
+        "matches": [
+            {
+                "region": row["region_name"],
+                "country_code": row["country_code"],
+                "rank": row["rank"],
+                "peak_rank": row["peak_rank"],
+                "last_seen_at": row["captured_at"].isoformat(),
+                "song": {
+                    "id": row["song_id"],
+                    "isrc": row["isrc"],
+                    "name": row["song_name"],
+                    "artist_name": row["artist_name"],
+                    "artwork_url": row["artwork_url"],
+                    "link": row["link"],
+                },
+            }
+            for row in rows
+        ],
+    }
+
+
+def shared_chart_scan(scan_id):
+    return _run(_shared_chart_scan(scan_id))

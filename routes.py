@@ -156,9 +156,19 @@ def live_filter_script():
     return static_file("live-filter.js", root=os.path.join(os.path.dirname(__file__), "web"), mimetype="application/javascript")
 
 
+@route("/history.js", method="GET")
+def history_script():
+    return static_file("history.js", root=os.path.join(os.path.dirname(__file__), "web"), mimetype="application/javascript")
+
+
 @route("/live-filter", method="GET")
 def live_filter_page():
     return static_file("live-filter.html", root=os.path.join(os.path.dirname(__file__), "web"))
+
+
+@route("/history", method="GET")
+def history_page():
+    return static_file("history.html", root=os.path.join(os.path.dirname(__file__), "web"))
 
 
 @route("/", method="GET")
