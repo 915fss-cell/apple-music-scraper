@@ -1,18 +1,24 @@
-import tracker_cron
+import scheduled_chart_scan
 
 
-def test_cron_scan_runs_every_chart_mode_and_all_batches(monkeypatch):
-    chart_modes = {"daily_top_100": ("Daily Top 100", "daily"), "top_songs": ("Top Songs", "songs")}
+def test_full_scan_covers_each_mode_and_each_batch(monkeypatch):
+    chart_modes = {
+        "daily_top_100": ("Daily Top 100", "daily"),
+        "top_songs": ("Top Songs", "songs"),
+    }
     regions_by_mode = {
         "daily_top_100": [("Global", "global", {}), ("US", "us", {})],
         "top_songs": [("US", "us", {}), ("KR", "kr", {})],
     }
     batches = []
     saved = []
-    monkeypatch.setattr(tracker_cron.tracker_routes, "CHART_MODES", chart_modes)
-    monkeypatch.setattr(tracker_cron.tracker_store, "list_shared_items", lambda: [{"id": "item"}])
+    monkeypatch.setattr(scheduled_chart_scan.os, "environ", {"DATABASE_URL": "test"})
+    monkeypatch.setattr(scheduled_chart_scan.tracker_routes, "CHART_MODES", chart_modes)
     monkeypatch.setattr(
-        tracker_cron.tracker_routes,
+        scheduled_chart_scan.tracker_store, "list_shared_items", lambda: [{"id": "item"}]
+    )
+    monkeypatch.setattr(
+        scheduled_chart_scan.tracker_routes,
         "_chart_scan_regions",
         lambda mode: regions_by_mode[mode],
     )
@@ -25,15 +31,15 @@ def test_cron_scan_runs_every_chart_mode_and_all_batches(monkeypatch):
             "failed_regions": [],
         }, None)
 
-    monkeypatch.setattr(tracker_cron.tracker_routes, "_scan_shared_batch", scan_batch)
+    monkeypatch.setattr(scheduled_chart_scan.tracker_routes, "_scan_shared_batch", scan_batch)
     monkeypatch.setattr(
-        tracker_cron.tracker_store,
+        scheduled_chart_scan.tracker_store,
         "save_shared_chart_matches",
         lambda scan_id, mode, matches: saved.append((scan_id, mode, matches)),
     )
-    monkeypatch.setattr(tracker_cron, "_BATCH_SIZE", 1)
+    monkeypatch.setattr(scheduled_chart_scan, "BATCH_SIZE", 1)
 
-    tracker_cron._run_full_scan()
+    report = scheduled_chart_scan.run_full_chart_scan()
 
     assert [(mode, offset) for mode, offset, _, _ in batches] == [
         ("daily_top_100", 0),
@@ -43,18 +49,16 @@ def test_cron_scan_runs_every_chart_mode_and_all_batches(monkeypatch):
     ]
     assert len({scan_id for _, _, _, scan_id in batches}) == 2
     assert len(saved) == 4
-    assert tracker_cron._scan_state["status"] == "completed"
-    assert tracker_cron._scan_state["charts"]["daily_top_100"]["scanned_regions"] == 2
-    assert tracker_cron._scan_state["charts"]["top_songs"]["scanned_regions"] == 2
+    assert report["daily_top_100"]["scanned_regions"] == 2
+    assert report["top_songs"]["scanned_regions"] == 2
 
 
-def test_cron_auth_requires_a_configured_long_secret(monkeypatch):
-    monkeypatch.setattr(tracker_cron.os, "environ", {"CRON_SECRET": "too-short"})
+def test_full_scan_requires_database_url(monkeypatch):
+    monkeypatch.setattr(scheduled_chart_scan.os, "environ", {})
 
-    assert tracker_cron._authorized() == (False, 503)
-
-
-def test_cron_auth_compares_bearer_token(monkeypatch):
-    monkeypatch.setattr(tracker_cron.os, "environ", {"CRON_SECRET": "a" * 40})
-    assert tracker_cron._authorized(f"Bearer {'a' * 40}") == (True, 200)
-    assert tracker_cron._authorized(f"Bearer {'b' * 40}") == (False, 401)
+    try:
+        scheduled_chart_scan.run_full_chart_scan()
+    except RuntimeError as error:
+        assert str(error) == "DATABASE_URL must be configured for the scheduled chart scan."
+    else:
+        raise AssertionError("Expected a missing DATABASE_URL error")
