@@ -1,5 +1,62 @@
 const $ = (selector) => document.querySelector(selector);
-const state = { scans: [], selectedId: null, matches: [], scan: null };
+const state = { scans: [], selectedId: null, matches: [], scan: null, selectedDate: null, calendarMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1) };
+const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+
+function dateKey(year, month, day) {
+  return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
+}
+
+function renderCalendar() {
+  const grid = $("#calendarGrid");
+  const year = state.calendarMonth.getFullYear();
+  const month = state.calendarMonth.getMonth();
+  const monthScans = new Map();
+  for (const scan of state.scans) {
+    if (!monthScans.has(scan.snapshot_date)) monthScans.set(scan.snapshot_date, []);
+    monthScans.get(scan.snapshot_date).push(scan);
+  }
+  $("#calendarTitle").textContent = new Intl.DateTimeFormat(undefined, { month: "long", year: "numeric" }).format(state.calendarMonth);
+  grid.replaceChildren();
+  for (const weekday of weekdays) {
+    const label = document.createElement("span");
+    label.className = "calendar-weekday";
+    label.textContent = weekday;
+    grid.append(label);
+  }
+  const firstWeekday = new Date(year, month, 1).getDay();
+  const daysInMonth = new Date(year, month + 1, 0).getDate();
+  for (let index = 0; index < 42; index += 1) {
+    const day = index - firstWeekday + 1;
+    if (day < 1 || day > daysInMonth) {
+      const blank = document.createElement("span");
+      blank.setAttribute("aria-hidden", "true");
+      grid.append(blank);
+      continue;
+    }
+    const key = dateKey(year, month, day);
+    const savedScans = monthScans.get(key) || [];
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `calendar-day${savedScans.length ? " has-results" : ""}`;
+    button.textContent = String(day);
+    button.disabled = savedScans.length === 0;
+    button.setAttribute("aria-label", `${formatDate(key)}${savedScans.length ? `, ${plural(savedScans.length, "saved scan")}` : ", no saved results"}`);
+    button.setAttribute("aria-pressed", String(state.selectedDate === key));
+    if (savedScans.length) button.addEventListener("click", () => selectCalendarDate(key));
+    grid.append(button);
+  }
+  $("#calendarClear").hidden = !state.selectedDate;
+}
+
+function selectCalendarDate(date) {
+  state.selectedDate = state.selectedDate === date ? null : date;
+  renderCalendar();
+  renderScanList();
+  if (state.selectedDate) {
+    const scan = state.scans.find((entry) => entry.snapshot_date === state.selectedDate);
+    if (scan) loadScan(scan.scan_id);
+  }
+}
 
 function setStatus(element, message, kind = "") {
   element.dataset.kind = kind;
@@ -64,14 +121,21 @@ function makeScanButton(scan) {
 
 function renderScanList() {
   const list = $("#scanList");
+  const visibleScans = state.selectedDate
+    ? state.scans.filter((scan) => scan.snapshot_date === state.selectedDate)
+    : state.scans;
   list.replaceChildren();
-  $("#scanTotal").textContent = plural(state.scans.length, "scan");
+  $("#scanTotal").textContent = plural(visibleScans.length, "scan");
   if (!state.scans.length) {
     setStatus($("#scanStatus"), "No saved chart results yet. Run a scan from Live Filter to start building history.");
     return;
   }
+  if (!visibleScans.length) {
+    setStatus($("#scanStatus"), `No saved scans for ${formatDate(state.selectedDate)}.`);
+    return;
+  }
   $("#scanStatus").hidden = true;
-  for (const scan of state.scans) {
+  for (const scan of visibleScans) {
     const item = document.createElement("li");
     item.append(makeScanButton(scan));
     list.append(item);
@@ -165,6 +229,7 @@ async function loadScans() {
   const params = new URLSearchParams({ limit: "100" });
   const chartMode = $("#chartFilter").value;
   if (chartMode) params.set("chart_mode", chartMode);
+  state.selectedDate = null;
   state.selectedId = null;
   state.scan = null;
   state.matches = [];
@@ -176,10 +241,16 @@ async function loadScans() {
   try {
     const body = await requestJson(`/tracker/public/live-filter/scans?${params}`);
     state.scans = Array.isArray(body.scans) ? body.scans : [];
+    if (state.scans.length) {
+      const [year, month] = state.scans[0].snapshot_date.split("-").map(Number);
+      if (year && month) state.calendarMonth = new Date(year, month - 1, 1);
+    }
+    renderCalendar();
     renderScanList();
     if (state.scans.length) await loadScan(state.scans[0].scan_id);
   } catch (error) {
     state.scans = [];
+    renderCalendar();
     renderScanList();
     setStatus($("#scanStatus"), error.message || "Saved chart history could not be loaded.", "error");
   }
@@ -188,4 +259,18 @@ async function loadScans() {
 $("#chartFilter").addEventListener("change", loadScans);
 $("#refreshButton").addEventListener("click", loadScans);
 $("#resultSearch").addEventListener("input", renderResults);
+$("#previousMonth").addEventListener("click", () => {
+  state.calendarMonth = new Date(state.calendarMonth.getFullYear(), state.calendarMonth.getMonth() - 1, 1);
+  renderCalendar();
+});
+$("#nextMonth").addEventListener("click", () => {
+  state.calendarMonth = new Date(state.calendarMonth.getFullYear(), state.calendarMonth.getMonth() + 1, 1);
+  renderCalendar();
+});
+$("#calendarClear").addEventListener("click", () => {
+  state.selectedDate = null;
+  renderCalendar();
+  renderScanList();
+});
+renderCalendar();
 loadScans();

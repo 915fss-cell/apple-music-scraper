@@ -38,7 +38,27 @@
       .eyebrow::before { content: ""; width: 22px; height: 2px; background: var(--accent); }
       h1 { margin: 0; font-size: clamp(42px, 7vw, 70px); line-height: .98; letter-spacing: -.065em; font-weight: 650; text-wrap: balance; }
       .intro { max-width: 640px; margin: 20px 0 0; color: var(--muted); font-size: 15px; line-height: 1.6; }
-      .workspace { display: grid; grid-template-columns: minmax(260px, .78fr) minmax(0, 1.42fr); align-items: start; gap: 16px; margin-top: 38px; }
+      .calendar-panel { margin-top: 36px; padding: 20px; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
+      .calendar-head { display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+      .calendar-heading { display: grid; gap: 5px; }
+      .calendar-kicker { margin: 0; color: var(--muted); font: 10px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .08em; text-transform: uppercase; }
+      .calendar-month { margin: 0; font-size: 21px; font-weight: 650; letter-spacing: -.035em; }
+      .calendar-actions { display: flex; align-items: center; gap: 8px; }
+      .calendar-nav, .calendar-clear { min-height: 36px; border: 1px solid var(--line); border-radius: 7px; background: transparent; color: var(--ink); }
+      .calendar-nav { width: 38px; font-size: 16px; }
+      .calendar-clear { padding: 0 11px; color: var(--muted); font-size: 11px; }
+      .calendar-nav:hover, .calendar-clear:hover { border-color: var(--muted); }
+      .calendar-grid { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 6px; margin-top: 20px; }
+      .calendar-weekday { padding: 5px 0; color: var(--muted); font: 10px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; text-align: center; text-transform: uppercase; }
+      .calendar-day { position: relative; display: grid; min-height: 62px; place-items: start; padding: 9px; border: 1px solid transparent; border-radius: 8px; background: color-mix(in srgb, var(--page) 55%, var(--panel)); color: var(--muted); text-align: left; }
+      .calendar-day:not(:disabled):hover { border-color: var(--muted); color: var(--ink); }
+      .calendar-day:disabled { cursor: default; background: transparent; }
+      .calendar-day.has-results { border-color: color-mix(in srgb, var(--accent) 36%, var(--line)); background: color-mix(in srgb, var(--accent) 18%, var(--panel)); color: var(--ink); }
+      .calendar-day.has-results::after { position: absolute; right: 9px; bottom: 9px; width: 7px; height: 7px; border-radius: 50%; background: var(--accent); content: ""; }
+      .calendar-day[aria-pressed="true"] { outline: 2px solid var(--accent); outline-offset: 1px; }
+      .calendar-legend { display: flex; align-items: center; gap: 8px; margin: 14px 0 0; color: var(--muted); font-size: 11px; }
+      .calendar-legend::before { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); content: ""; }
+      .workspace { display: grid; grid-template-columns: minmax(260px, .78fr) minmax(0, 1.42fr); align-items: start; gap: 16px; margin-top: 18px; }
       .panel { min-width: 0; overflow: hidden; border: 1px solid var(--line); border-radius: 14px; background: var(--panel); }
       .panel-head { display: flex; min-height: 58px; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px; border-bottom: 1px solid var(--line); }
       .panel-title { margin: 0; font-size: 13px; font-weight: 650; }
@@ -89,7 +109,10 @@
         .topbar { min-height: 66px; }
         .toplinks { gap: 12px; }
         main { padding-top: 48px; }
-        .workspace { grid-template-columns: minmax(0, 1fr); margin-top: 28px; }
+        .workspace { grid-template-columns: minmax(0, 1fr); margin-top: 16px; }
+        .calendar-panel { margin-top: 28px; padding: 16px; }
+        .calendar-grid { gap: 4px; }
+        .calendar-day { min-height: 52px; padding: 7px; }
         .scan-list { grid-template-columns: repeat(2, minmax(0, 1fr)); }
         .scan-list li { min-width: 0; }
         .scan-button { min-height: 86px; padding: 12px; }
@@ -101,6 +124,11 @@
         .brand { gap: 8px; font-size: 12px; }
         .brand-mark { width: 28px; height: 28px; }
         .toplinks { gap: 10px; font-size: 11px; }
+        .calendar-panel { padding: 13px; }
+        .calendar-month { font-size: 18px; }
+        .calendar-actions { gap: 5px; }
+        .calendar-day { min-height: 44px; padding: 6px; font-size: 11px; }
+        .calendar-day.has-results::after { right: 6px; bottom: 6px; width: 6px; height: 6px; }
         .scan-list { grid-template-columns: minmax(0, 1fr); }
         .scan-button { min-height: 0; }
         .scan-topline { align-items: center; flex-direction: row; }
@@ -130,6 +158,21 @@
         <p class="eyebrow">Saved chart results</p>
         <h1>Every placement, kept.</h1>
         <p class="intro">Review regional chart results saved from previous Apple Music scans. Filter by chart, open a run, and compare each placement with its best saved rank.</p>
+        <section class="calendar-panel" aria-labelledby="calendarTitle">
+          <div class="calendar-head">
+            <div class="calendar-heading">
+              <p class="calendar-kicker">Chart activity</p>
+              <h2 class="calendar-month" id="calendarTitle" aria-live="polite"></h2>
+            </div>
+            <div class="calendar-actions">
+              <button class="calendar-clear" id="calendarClear" type="button" hidden>Clear date</button>
+              <button class="calendar-nav" id="previousMonth" type="button" aria-label="Previous month">‹</button>
+              <button class="calendar-nav" id="nextMonth" type="button" aria-label="Next month">›</button>
+            </div>
+          </div>
+          <div class="calendar-grid" id="calendarGrid" role="group" aria-label="Saved chart results calendar"></div>
+          <p class="calendar-legend">Saved chart results</p>
+        </section>
         <div class="workspace">
           <aside class="panel" aria-labelledby="scanListTitle">
             <div class="panel-head">
