@@ -41,10 +41,11 @@ function makeArtwork(url, label) {
 function formatTime(value) {
   if (!value) return "No snapshots yet";
   const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "Time unavailable" : new Intl.DateTimeFormat(undefined, {
+  return Number.isNaN(date.getTime()) ? "Time unavailable" : `${new Intl.DateTimeFormat(undefined, {
     dateStyle: "medium",
     timeStyle: "short",
-  }).format(date);
+    timeZone: "Asia/Seoul",
+  }).format(date)} KST`;
 }
 
 function itemSummary(item) {
