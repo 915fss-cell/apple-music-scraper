@@ -94,15 +94,16 @@
       .table-wrap { max-height: 640px; overflow: auto; }
       table { width: 100%; border-collapse: collapse; text-align: left; }
       th { position: sticky; top: 0; z-index: 1; padding: 10px 14px; border-bottom: 1px solid var(--line); background: var(--panel); color: var(--muted); font-size: 10px; font-weight: 650; letter-spacing: .08em; text-transform: uppercase; }
-      td { padding: 11px 14px; border-bottom: 1px solid var(--line); font-size: 12px; vertical-align: middle; }
+      td { padding: 11px 14px; border-bottom: 1px solid var(--line); font-size: 12px; vertical-align: top; }
       tbody tr:last-child td { border-bottom: 0; }
-      .region-cell { min-width: 132px; color: var(--muted); }
       .song-cell { min-width: 180px; }
       .song-title { display: block; overflow: hidden; max-width: 360px; color: var(--ink); font-weight: 620; text-decoration: none; text-overflow: ellipsis; white-space: nowrap; }
       .song-title:hover { color: var(--accent); }
       .song-artist { display: block; overflow: hidden; max-width: 360px; margin-top: 3px; color: var(--muted); font-size: 10px; text-overflow: ellipsis; white-space: nowrap; }
-      .rank-cell { width: 66px; font-weight: 680; white-space: nowrap; }
-      .peak-cell { width: 74px; color: var(--muted); white-space: nowrap; }
+      .region-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+      .region-entry { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; color: var(--muted); }
+      .region-name { color: var(--ink); }
+      .region-rank { font: 10px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; white-space: nowrap; }
       .no-results { padding: 24px 16px; }
       @media (max-width: 760px) {
         .shell { width: min(100% - 28px, 560px); }
@@ -213,10 +214,8 @@
                 <table>
                   <thead>
                     <tr>
-                      <th scope="col">Region</th>
                       <th scope="col">Song</th>
-                      <th scope="col">Rank</th>
-                      <th scope="col">Peak</th>
+                      <th scope="col">Regions charted</th>
                     </tr>
                   </thead>
                   <tbody id="resultsBody"></tbody>
