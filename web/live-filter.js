@@ -1,3 +1,5 @@
+import { annotateRankMovement, fetchPreviousRanks } from "/rank-movement.js";
+
 let chartMatches = [];
 let activeView = "song";
 let activeChartLabel = "Daily Top 100";
@@ -59,7 +61,15 @@ function makeSongLink(song, className) {
   return title;
 }
 
-function makeRow(song, rank, showArtwork = false, peakRank = null) {
+function makeMovementCell(movement) {
+  const cell = document.createElement("span");
+  cell.className = `movement${movement ? ` movement-${movement.kind}` : ""}`;
+  cell.textContent = movement?.label || "—";
+  if (movement) cell.setAttribute("aria-label", movement.description);
+  return cell;
+}
+
+function makeRow(song, rank, showArtwork = false, peakRank = null, movement = null) {
   const row = document.createElement("div");
   row.className = "group-row";
   const rankCell = document.createElement("span");
@@ -79,7 +89,7 @@ function makeRow(song, rank, showArtwork = false, peakRank = null) {
   const peakCell = document.createElement("span");
   peakCell.className = "peak-rank";
   peakCell.textContent = peakRank ? `#${peakRank}` : "—";
-  row.append(rankCell, songCell, peakCell);
+  row.append(rankCell, makeMovementCell(movement), songCell, peakCell);
   return row;
 }
 
@@ -142,6 +152,9 @@ function makeGroupCard(titleText, subtitleText, countText, rows, song = null, cu
   labels.className = "group-labels";
   labels.setAttribute("aria-hidden", "true");
   labels.append(document.createTextNode("Rank"));
+  const movementLabel = document.createElement("span");
+  movementLabel.textContent = "Move";
+  labels.append(movementLabel);
   const middleLabel = document.createElement("span");
   middleLabel.textContent = activeView === "song" ? "Region" : "Song";
   labels.append(middleLabel);
@@ -168,7 +181,7 @@ function renderSongView(list) {
       const peak = document.createElement("span");
       peak.className = "peak-rank";
       peak.textContent = match.peak_rank ? `#${match.peak_rank}` : "—";
-      row.append(rank, region, peak);
+      row.append(rank, makeMovementCell(match.movement), region, peak);
       return row;
     });
     const currentCount = regions.filter((match) => match.current).length;
@@ -186,7 +199,7 @@ function renderSongView(list) {
 function renderRegionView(list) {
   for (const group of groupByRegion(chartMatches)) {
     const songs = group.songs.sort((a, b) => (a.rank || a.peak_rank || 999) - (b.rank || b.peak_rank || 999));
-    const rows = songs.map((match) => makeRow(match.song, match.rank, true, match.peak_rank));
+    const rows = songs.map((match) => makeRow(match.song, match.rank, true, match.peak_rank, match.movement));
     list.append(makeGroupCard(group.name, group.code === "global" ? "GLOBAL CHART" : activeChartLabel.toUpperCase(), `${songs.length} ${songs.length === 1 ? "match" : "matches"}`, rows));
   }
 }
@@ -277,10 +290,12 @@ async function runScan() {
       chartMatches = liveMatches.map((match) => ({ ...match, current: true, peak_rank: match.rank }));
       historyWarning = "The live scan finished, but saved chart history could not be loaded.";
     }
+    const previousRanks = await fetchPreviousRanks(chartMode, scanId, scannedAt).catch(() => null);
+    chartMatches = annotateRankMovement(chartMatches, previousRanks);
     chartMatches.sort((left, right) => left.region.localeCompare(right.region) || (left.rank || left.peak_rank || 999) - (right.rank || right.peak_rank || 999));
     $("#summaryTitle").textContent = `${chartMatches.length} ${chartLabel} ${chartMatches.length === 1 ? "placement" : "placements"}`;
     const locationLabel = chartMode === "city_top_25" ? "cities" : "regions";
-    $("#summaryDetail").textContent = `${scannedRegions} of ${totalRegions} ${locationLabel} scanned · past placements retained${unavailableRegions ? ` · ${unavailableRegions} unavailable` : ""}`;
+    $("#summaryDetail").textContent = `${scannedRegions} of ${totalRegions} ${locationLabel} scanned · movement vs previous scan · past placements retained${unavailableRegions ? ` · ${unavailableRegions} unavailable` : ""}`;
     $("#scanTime").textContent = `Scanned ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(scannedAt))}`;
     $("#results").hidden = false;
     renderMatches();
