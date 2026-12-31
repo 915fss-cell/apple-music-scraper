@@ -9,7 +9,12 @@ playlists, videos, charts, browse, search, catalog).
 import json
 import os
 
+import bottle
+
 from apple_music import charts, refs, search, songs
+import routes  # noqa: F401 (registers the API routes on Bottle's default app)
+
+app = bottle.default_app()
 
 os.makedirs("output", exist_ok=True)
 
