@@ -517,11 +517,11 @@ function renderResults() {
     : `${plural(groupCount, state.activeView === "song" ? "song" : "region")} · ${plural(state.matches.length, "chart placement")}`;
 }
 
-function showDetail(scan, matches) {
+function showDetail(scan, matches, baselineLabel = "previous scan") {
   state.scan = scan;
   state.matches = matches;
   $("#detailTitle").textContent = scan.chart_name;
-  $("#detailMeta").textContent = `${formatTimestamp(scan.scanned_at)} · ${plural(scan.region_count, "region")} scanned · rank movement vs previous scan`;
+  $("#detailMeta").textContent = `${formatTimestamp(scan.scanned_at)} · ${plural(scan.region_count, "region")} scanned · rank movement vs ${baselineLabel}`;
   $("#detailStatus").hidden = true;
   $("#detailContent").hidden = false;
   $("#resultSearch").value = "";
@@ -536,8 +536,15 @@ async function loadScan(scanId) {
   try {
     const body = await requestJson(`/tracker/public/live-filter/scans/${encodeURIComponent(scanId)}`);
     const matches = Array.isArray(body.matches) ? body.matches : [];
-    const previousRanks = await fetchPreviousRanks(body.scan.chart_mode, scanId, body.scan.scanned_at).catch(() => null);
-    showDetail(body.scan, annotateRankMovement(matches, previousRanks));
+    const compareTo24HoursAgo = ["daily_top_100", "city_top_25"].includes(body.scan.chart_mode);
+    const baselineLabel = compareTo24HoursAgo ? "24 hours ago" : "previous scan";
+    const previousRanks = await fetchPreviousRanks(
+      body.scan.chart_mode,
+      scanId,
+      body.scan.scanned_at,
+      compareTo24HoursAgo ? 24 : null,
+    ).catch(() => null);
+    showDetail(body.scan, annotateRankMovement(matches, previousRanks, baselineLabel), baselineLabel);
   } catch (error) {
     setStatus($("#detailStatus"), error.message || "Saved chart results could not be loaded.", "error");
   }
