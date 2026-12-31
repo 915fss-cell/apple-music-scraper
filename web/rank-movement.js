@@ -1,14 +1,17 @@
-function songKey(song = {}) {
-  const isrc = String(song.isrc || "").trim();
-  return isrc
-    ? isrc.toLocaleLowerCase()
-    : `${song.name || ""}\u0000${song.artist_name || ""}`.trim().toLocaleLowerCase();
+export function chartSongKey(song = {}) {
+  const normalize = (value) => String(value || "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLocaleLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+  return `${normalize(song.name)}\u0000${normalize(song.artist_name)}`;
 }
 
 function placementKey(match) {
   const countryCode = String(match.country_code || "").trim().toLocaleLowerCase();
   const region = String(match.region || "").trim().toLocaleLowerCase();
-  return `${countryCode}\u0000${region}\u0000${songKey(match.song)}`;
+  return `${countryCode}\u0000${region}\u0000${chartSongKey(match.song)}`;
 }
 
 export async function fetchPreviousRanks(chartMode, scanId, scannedAt, lookbackHours = null) {

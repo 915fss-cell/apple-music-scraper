@@ -1,4 +1,4 @@
-import { annotateRankMovement, fetchPreviousRanks } from "/rank-movement.js";
+import { annotateRankMovement, chartSongKey, fetchPreviousRanks } from "/rank-movement.js";
 
 const $ = (selector) => document.querySelector(selector);
 const state = { scans: [], selectedId: null, selectedHour: null, matches: [], scan: null, selectedDate: null, browseChartMode: "", activeView: "song", calendarMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1) };
@@ -362,7 +362,7 @@ function groupBySong(matches) {
   const groups = new Map();
   for (const match of matches) {
     const song = match.song || {};
-    const key = song.isrc || `${song.name || ""}\u0000${song.artist_name || ""}`.toLocaleLowerCase();
+    const key = chartSongKey(song);
     if (!groups.has(key)) groups.set(key, { song, regions: [] });
     groups.get(key).regions.push(match);
   }
