@@ -1,6 +1,33 @@
 const $ = (selector) => document.querySelector(selector);
-const state = { scans: [], selectedId: null, matches: [], scan: null, selectedDate: null, calendarMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1) };
+const state = { scans: [], selectedId: null, matches: [], scan: null, selectedDate: null, browseChartMode: "", calendarMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1) };
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
+const chartChoices = Array.from($("#chartFilter").options, ({ value, textContent }) => ({ value, label: textContent }));
+
+function restoreChartChoices(selectedMode = "") {
+  const select = $("#chartFilter");
+  select.replaceChildren(...chartChoices.map(({ value, label }) => {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    return option;
+  }));
+  select.value = selectedMode;
+}
+
+function showDateChartChoices(dateScans) {
+  const select = $("#chartFilter");
+  const choices = new Map(dateScans.map((scan) => [scan.chart_mode, scan.chart_name]));
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = "Choose a chart";
+  select.replaceChildren(placeholder);
+  for (const [value, label] of choices) {
+    const option = document.createElement("option");
+    option.value = value;
+    option.textContent = label;
+    select.append(option);
+  }
+}
 
 function dateKey(year, month, day) {
   return `${year}-${String(month + 1).padStart(2, "0")}-${String(day).padStart(2, "0")}`;
@@ -49,13 +76,18 @@ function renderCalendar() {
 }
 
 function selectCalendarDate(date) {
-  state.selectedDate = state.selectedDate === date ? null : date;
+  state.selectedDate = date;
+  state.browseChartMode = $("#chartFilter").value;
+  const scansForDate = state.scans.filter((scan) => scan.snapshot_date === date);
+  $(".scan-controls .control-label").textContent = "Chart for selected day";
+  showDateChartChoices(scansForDate);
+  state.selectedId = null;
   renderCalendar();
   renderScanList();
-  if (state.selectedDate) {
-    const scan = state.scans.find((entry) => entry.snapshot_date === state.selectedDate);
-    if (scan) loadScan(scan.scan_id);
-  }
+  $("#detailTitle").textContent = "Choose a chart";
+  $("#detailMeta").textContent = `${formatDate(date)} · Select a chart to view its results.`;
+  setStatus($("#detailStatus"), "Choose a chart for this day to view its songs and regions.");
+  $("#detailContent").hidden = true;
 }
 
 function setStatus(element, message, kind = "") {
@@ -121,13 +153,20 @@ function makeScanButton(scan) {
 
 function renderScanList() {
   const list = $("#scanList");
-  const visibleScans = state.selectedDate
+  let visibleScans = state.selectedDate
     ? state.scans.filter((scan) => scan.snapshot_date === state.selectedDate)
     : state.scans;
+  if (state.selectedDate && $("#chartFilter").value) {
+    visibleScans = visibleScans.filter((scan) => scan.chart_mode === $("#chartFilter").value);
+  }
   list.replaceChildren();
   $("#scanTotal").textContent = plural(visibleScans.length, "scan");
   if (!state.scans.length) {
     setStatus($("#scanStatus"), "No saved chart results yet. Run a scan from Live Filter to start building history.");
+    return;
+  }
+  if (state.selectedDate && !$("#chartFilter").value) {
+    setStatus($("#scanStatus"), `Choose a chart saved on ${formatDate(state.selectedDate)}.`);
     return;
   }
   if (!visibleScans.length) {
@@ -178,26 +217,40 @@ function renderResults() {
     return [match.region, match.country_code, song.name, song.artist_name]
       .some((value) => String(value || "").toLocaleLowerCase().includes(query));
   });
-  body.replaceChildren();
+  const groups = new Map();
   for (const match of visible) {
+    const song = match.song || {};
+    const identity = song.id || song.isrc || `${song.name || "Unknown song"}|${song.artist_name || "Unknown artist"}`;
+    if (!groups.has(identity)) groups.set(identity, { song, regions: [] });
+    groups.get(identity).regions.push(match);
+  }
+  body.replaceChildren();
+  for (const { song, regions } of groups.values()) {
     const row = document.createElement("tr");
-    const region = document.createElement("td");
-    region.className = "region-cell";
-    region.textContent = match.country_code === "global"
-      ? "Global"
-      : `${match.region || "Unknown region"}${match.country_code ? ` · ${match.country_code.toUpperCase()}` : ""}`;
-    const rank = document.createElement("td");
-    rank.className = "rank-cell";
-    rank.textContent = match.rank ? `#${match.rank}` : "—";
-    const peak = document.createElement("td");
-    peak.className = "peak-cell";
-    peak.textContent = match.peak_rank ? `#${match.peak_rank}` : "—";
-    row.append(region, makeSongCell(match.song), rank, peak);
+    const regionCell = document.createElement("td");
+    const regionList = document.createElement("ul");
+    regionList.className = "region-list";
+    for (const match of regions) {
+      const item = document.createElement("li");
+      item.className = "region-entry";
+      const name = document.createElement("span");
+      name.className = "region-name";
+      name.textContent = match.country_code === "global"
+        ? "Global"
+        : `${match.region || "Unknown region"}${match.country_code ? ` · ${match.country_code.toUpperCase()}` : ""}`;
+      const rank = document.createElement("span");
+      rank.className = "region-rank";
+      rank.textContent = `#${match.rank || "—"} · peak #${match.peak_rank || "—"}`;
+      item.append(name, rank);
+      regionList.append(item);
+    }
+    regionCell.append(regionList);
+    row.append(makeSongCell(song), regionCell);
     body.append(row);
   }
   $("#resultCount").textContent = query
-    ? `Showing ${visible.length} of ${state.matches.length} saved ${state.matches.length === 1 ? "placement" : "placements"}`
-    : `${plural(state.matches.length, "saved placement")} across ${plural(state.scan?.region_count || 0, "region")}`;
+    ? `Showing ${plural(groups.size, "song")} across ${plural(visible.length, "chart placement")}`
+    : `${plural(groups.size, "song")} across ${plural(state.scan?.region_count || 0, "region")} · ${plural(state.matches.length, "chart placement")}`;
   $("#resultsEmpty").hidden = visible.length > 0;
 }
 
@@ -256,8 +309,29 @@ async function loadScans() {
   }
 }
 
-$("#chartFilter").addEventListener("change", loadScans);
-$("#refreshButton").addEventListener("click", loadScans);
+$("#chartFilter").addEventListener("change", () => {
+  if (!state.selectedDate) {
+    loadScans();
+    return;
+  }
+  renderScanList();
+  const selectedScan = state.scans.find((scan) =>
+    scan.snapshot_date === state.selectedDate && scan.chart_mode === $("#chartFilter").value
+  );
+  if (selectedScan) loadScan(selectedScan.scan_id);
+  else {
+    $("#detailContent").hidden = true;
+    setStatus($("#detailStatus"), "No saved scans are available for this chart on that day.");
+  }
+});
+$("#refreshButton").addEventListener("click", () => {
+  if (state.selectedDate) {
+    const selectedMode = $("#chartFilter").value || state.browseChartMode;
+    restoreChartChoices(selectedMode);
+    $(".scan-controls .control-label").textContent = "Chart type";
+  }
+  loadScans();
+});
 $("#resultSearch").addEventListener("input", renderResults);
 $("#previousMonth").addEventListener("click", () => {
   state.calendarMonth = new Date(state.calendarMonth.getFullYear(), state.calendarMonth.getMonth() - 1, 1);
@@ -268,9 +342,12 @@ $("#nextMonth").addEventListener("click", () => {
   renderCalendar();
 });
 $("#calendarClear").addEventListener("click", () => {
+  const selectedMode = state.browseChartMode;
   state.selectedDate = null;
+  restoreChartChoices(selectedMode);
+  $(".scan-controls .control-label").textContent = "Chart type";
   renderCalendar();
-  renderScanList();
+  loadScans();
 });
 renderCalendar();
 loadScans();
