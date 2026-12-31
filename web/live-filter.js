@@ -261,6 +261,65 @@ async function fetchChartHistory(chartMode, scanId) {
   return body;
 }
 
+async function fetchSavedScan(scanId) {
+  const response = await fetch(`/tracker/public/live-filter/scans/${encodeURIComponent(scanId)}`, {
+    headers: { Accept: "application/json" },
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(body.error || `Saved chart results failed with HTTP ${response.status}.`);
+  }
+  return body;
+}
+
+async function loadLatestSavedScan(chartMode = null) {
+  const params = new URLSearchParams({ limit: "1" });
+  if (chartMode) params.set("chart_mode", chartMode);
+  const response = await fetch(`/tracker/public/live-filter/scans?${params}`, {
+    headers: { Accept: "application/json" },
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    throw new Error(body.error || `Saved chart history failed with HTTP ${response.status}.`);
+  }
+  return Array.isArray(body.scans) ? body.scans[0] || null : null;
+}
+
+async function showSavedScan(scanSummary) {
+  if (!scanSummary) {
+    chartMatches = [];
+    $("#results").hidden = true;
+    setStatus(`No saved results for ${CHART_LABELS[$("#chartSelect").value]}. Start a scan to create history.`);
+    return;
+  }
+
+  showLoading("Loading the latest saved chart results…");
+  const saved = await fetchSavedScan(scanSummary.scan_id);
+  const scan = saved.scan;
+  const chartMode = scan.chart_mode;
+  const chartLabel = CHART_LABELS[chartMode] || scan.chart_name || "Apple Music chart";
+  const locationLabel = chartMode === "city_top_25" ? "cities" : "regions";
+  $("#chartSelect").value = chartMode;
+  $("#scanButton").textContent = chartMode === "city_top_25" ? "Scan cities" : "Scan regions";
+  activeChartLabel = chartLabel;
+  renderChartButtons();
+
+  chartMatches = (Array.isArray(saved.matches) ? saved.matches : []).map((match) => ({
+    ...match,
+    current: true,
+    peak_rank: match.peak_rank || match.rank,
+  }));
+  const previousRanks = await fetchPreviousRanks(chartMode, scan.scan_id, scan.scanned_at).catch(() => null);
+  chartMatches = annotateRankMovement(chartMatches, previousRanks);
+  chartMatches.sort((left, right) => left.region.localeCompare(right.region) || (left.rank || left.peak_rank || 999) - (right.rank || right.peak_rank || 999));
+  $("#summaryTitle").textContent = `${chartMatches.length} ${chartLabel} ${chartMatches.length === 1 ? "placement" : "placements"}`;
+  $("#summaryDetail").textContent = `${scan.region_count} ${locationLabel} · movement vs previous saved scan · past placements retained`;
+  $("#scanTime").textContent = `Saved ${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(new Date(scan.scanned_at))}`;
+  $("#results").hidden = false;
+  renderMatches();
+  setStatus("Showing the latest saved results. Scan again only when you want to refresh them.");
+}
+
 async function runScan() {
   const button = $("#scanButton");
   const chartSelect = $("#chartSelect");
@@ -328,12 +387,25 @@ async function runScan() {
   }
 }
 
-$("#chartSelect").addEventListener("change", (event) => {
-  $("#scanButton").textContent = event.target.value === "city_top_25" ? "Scan cities" : "Scan regions";
+$("#chartSelect").addEventListener("change", async (event) => {
+  const chartMode = event.target.value;
+  $("#scanButton").textContent = chartMode === "city_top_25" ? "Scan cities" : "Scan regions";
   renderChartButtons();
+  $("#results").hidden = true;
+  chartMatches = [];
+  showLoading("Loading saved results for this chart…");
+  try {
+    const scan = await loadLatestSavedScan(chartMode);
+    if ($("#chartSelect").value === chartMode) await showSavedScan(scan);
+  } catch (error) {
+    setStatus(error.message || "Saved chart results could not be loaded.", "error");
+  }
 });
 renderChartButtons();
 $("#scanButton").addEventListener("click", runScan);
+loadLatestSavedScan()
+  .then((scan) => showSavedScan(scan))
+  .catch((error) => setStatus(error.message || "Saved chart results could not be loaded.", "error"));
 document.querySelectorAll(".filter-button").forEach((button) => {
   button.addEventListener("click", () => {
     activeView = button.dataset.view;
