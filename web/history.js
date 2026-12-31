@@ -1,3 +1,5 @@
+import { annotateRankMovement, fetchPreviousRanks } from "/rank-movement.js";
+
 const $ = (selector) => document.querySelector(selector);
 const state = { scans: [], selectedId: null, selectedHour: null, matches: [], scan: null, selectedDate: null, browseChartMode: "", activeView: "song", calendarMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1) };
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
@@ -403,6 +405,9 @@ function makeGroupCard(titleText, subtitleText, countText, rows, song = null) {
   labels.className = "group-labels";
   labels.setAttribute("aria-hidden", "true");
   labels.append(document.createTextNode("Rank"));
+  const movement = document.createElement("span");
+  movement.textContent = "Move";
+  labels.append(movement);
   const middle = document.createElement("span");
   middle.textContent = state.activeView === "song" ? "Region" : "Song";
   labels.append(middle);
@@ -412,6 +417,14 @@ function makeGroupCard(titleText, subtitleText, countText, rows, song = null) {
   labels.append(peak);
   card.append(header, labels, ...rows);
   return card;
+}
+
+function makeMovementCell(movement) {
+  const cell = document.createElement("span");
+  cell.className = `movement${movement ? ` movement-${movement.kind}` : ""}`;
+  cell.textContent = movement?.label || "—";
+  if (movement) cell.setAttribute("aria-label", movement.description);
+  return cell;
 }
 
 function renderSongView(list, matches) {
@@ -432,7 +445,7 @@ function renderSongView(list, matches) {
       const peak = document.createElement("span");
       peak.className = "peak-rank";
       peak.textContent = match.peak_rank ? `#${match.peak_rank}` : "—";
-      row.append(rank, region, peak);
+      row.append(rank, makeMovementCell(match.movement), region, peak);
       return row;
     });
     list.append(makeGroupCard(
@@ -469,7 +482,7 @@ function renderRegionView(list, matches) {
       const peak = document.createElement("span");
       peak.className = "peak-rank";
       peak.textContent = match.peak_rank ? `#${match.peak_rank}` : "—";
-      row.append(rank, songCell, peak);
+      row.append(rank, makeMovementCell(match.movement), songCell, peak);
       return row;
     });
     list.append(makeGroupCard(
@@ -508,7 +521,7 @@ function showDetail(scan, matches) {
   state.scan = scan;
   state.matches = matches;
   $("#detailTitle").textContent = scan.chart_name;
-  $("#detailMeta").textContent = `${formatTimestamp(scan.scanned_at)} · ${plural(scan.region_count, "region")} scanned`;
+  $("#detailMeta").textContent = `${formatTimestamp(scan.scanned_at)} · ${plural(scan.region_count, "region")} scanned · rank movement vs previous scan`;
   $("#detailStatus").hidden = true;
   $("#detailContent").hidden = false;
   $("#resultSearch").value = "";
@@ -522,7 +535,9 @@ async function loadScan(scanId) {
   setStatus($("#detailStatus"), "Loading saved placements…");
   try {
     const body = await requestJson(`/tracker/public/live-filter/scans/${encodeURIComponent(scanId)}`);
-    showDetail(body.scan, Array.isArray(body.matches) ? body.matches : []);
+    const matches = Array.isArray(body.matches) ? body.matches : [];
+    const previousRanks = await fetchPreviousRanks(body.scan.chart_mode, scanId, body.scan.scanned_at).catch(() => null);
+    showDetail(body.scan, annotateRankMovement(matches, previousRanks));
   } catch (error) {
     setStatus($("#detailStatus"), error.message || "Saved chart results could not be loaded.", "error");
   }

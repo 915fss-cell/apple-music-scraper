@@ -161,6 +161,11 @@ def history_script():
     return static_file("history.js", root=os.path.join(os.path.dirname(__file__), "web"), mimetype="application/javascript")
 
 
+@route("/rank-movement.js", method="GET")
+def rank_movement_script():
+    return static_file("rank-movement.js", root=os.path.join(os.path.dirname(__file__), "web"), mimetype="application/javascript")
+
+
 @route("/live-filter", method="GET")
 def live_filter_page():
     return static_file("live-filter.html", root=os.path.join(os.path.dirname(__file__), "web"))
