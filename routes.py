@@ -17,6 +17,7 @@ from apple_music import schemas as S
 from schema_fields import load_query
 from scraper_errors import BadRequest, NotFound
 import tracker_routes  # noqa: F401 (mounts authenticated tracker endpoints)
+import tracker_cron  # noqa: F401 (mounts token-protected scheduled scan endpoints)
 
 
 def json_response(data, status=200):
