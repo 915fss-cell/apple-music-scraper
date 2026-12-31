@@ -1,5 +1,5 @@
 const $ = (selector) => document.querySelector(selector);
-const state = { scans: [], selectedId: null, matches: [], scan: null, selectedDate: null, browseChartMode: "", calendarMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1) };
+const state = { scans: [], selectedId: null, selectedHour: null, matches: [], scan: null, selectedDate: null, browseChartMode: "", activeView: "song", calendarMonth: new Date(new Date().getFullYear(), new Date().getMonth(), 1) };
 const weekdays = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 const chartChoices = Array.from($("#chartFilter").options, ({ value, textContent }) => ({ value, label: textContent }));
 
@@ -97,19 +97,36 @@ function renderCalendar() {
   $("#calendarClear").hidden = !state.selectedDate;
 }
 
-function selectCalendarDate(date) {
+async function selectCalendarDate(date) {
   state.selectedDate = date;
+  state.selectedHour = null;
   state.browseChartMode = $("#chartFilter").value;
-  const scansForDate = state.scans.filter((scan) => scan.snapshot_date === date);
-  $(".scan-controls .control-label").textContent = "Chart for selected day";
-  showDateChartChoices(scansForDate);
   state.selectedId = null;
-  renderCalendar();
-  renderScanList();
+  $(".scan-controls .control-label").textContent = "Chart for selected day";
+  $("#scanList").hidden = true;
+  $("#hourTimelinePanel").hidden = true;
+  $("#detailContent").hidden = true;
   $("#detailTitle").textContent = "Choose a chart";
   $("#detailMeta").textContent = `${formatDate(date)} · Select a chart to view its results.`;
+  setStatus($("#scanStatus"), `Loading scans for ${formatDate(date)}…`);
   setStatus($("#detailStatus"), "Choose a chart for this day to view its songs and regions.");
-  $("#detailContent").hidden = true;
+  renderCalendar();
+  try {
+    const params = new URLSearchParams({ limit: "2000", snapshot_date: date });
+    const body = await requestJson(`/tracker/public/live-filter/scans?${params}`);
+    const scansForDate = Array.isArray(body.scans) ? body.scans : [];
+    const scansById = new Map(state.scans.map((scan) => [scan.scan_id, scan]));
+    for (const scan of scansForDate) scansById.set(scan.scan_id, scan);
+    state.scans = [...scansById.values()].sort((left, right) =>
+      new Date(right.scanned_at).getTime() - new Date(left.scanned_at).getTime());
+    showDateChartChoices(scansForDate);
+    renderCalendar();
+    renderScanList();
+  } catch (error) {
+    showDateChartChoices([]);
+    renderScanList();
+    setStatus($("#scanStatus"), error.message || "Saved chart history could not be loaded.", "error");
+  }
 }
 
 function setStatus(element, message, kind = "") {
@@ -128,7 +145,7 @@ function formatTimestamp(value) {
   const date = new Date(value);
   return Number.isNaN(date.getTime())
     ? "Unknown capture time"
-    : new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" }).format(date);
+    : `${new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short", timeZone: "UTC" }).format(date)} UTC`;
 }
 
 function plural(value, singular, multiple = `${singular}s`) {
@@ -173,26 +190,125 @@ function makeScanButton(scan) {
   return button;
 }
 
+function hourLabel(hour) {
+  return new Intl.DateTimeFormat(undefined, {
+    hour: "numeric",
+    hour12: true,
+    timeZone: "UTC",
+  }).format(new Date(Date.UTC(2026, 0, 1, hour)));
+}
+
+function formatHourScan(scan) {
+  return new Intl.DateTimeFormat(undefined, {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone: "UTC",
+  }).format(new Date(scan.scanned_at));
+}
+
+function renderHourTimeline(scans) {
+  const scansByHour = new Map(Array.from({ length: 24 }, (_, hour) => [hour, []]));
+  for (const scan of scans) {
+    const hour = new Date(scan.scanned_at).getUTCHours();
+    scansByHour.get(hour).push(scan);
+  }
+  const timeline = $("#hourTimeline");
+  timeline.replaceChildren();
+  for (let hour = 0; hour < 24; hour += 1) {
+    const hourScans = scansByHour.get(hour).sort((left, right) =>
+      new Date(right.scanned_at).getTime() - new Date(left.scanned_at).getTime());
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = `hour-button${hourScans.length ? " has-scans" : ""}`;
+    button.disabled = hourScans.length === 0;
+    button.setAttribute("aria-pressed", String(state.selectedHour === hour));
+    button.setAttribute("aria-label", `${hourLabel(hour)} UTC, ${plural(hourScans.length, "saved scan")}`);
+    button.title = hourScans.length ? `${plural(hourScans.length, "saved scan")} at ${hourLabel(hour)} UTC` : `${hourLabel(hour)} UTC, no saved scans`;
+    button.append(document.createTextNode(hourLabel(hour)));
+    if (hourScans.length) {
+      const count = document.createElement("span");
+      count.textContent = String(hourScans.length);
+      button.append(count);
+      button.addEventListener("click", () => selectHour(hour, hourScans));
+    }
+    timeline.append(button);
+  }
+  if (state.selectedHour !== null && scansByHour.get(state.selectedHour).length) {
+    renderHourScans(scansByHour.get(state.selectedHour));
+  } else {
+    $("#hourScanList").hidden = true;
+    $("#hourTimelineHint").textContent = `${plural(scans.length, "saved scan")} across 24 hours · Times shown in UTC.`;
+  }
+}
+
+function renderHourScans(scans) {
+  const sortedScans = [...scans].sort((left, right) =>
+    new Date(right.scanned_at).getTime() - new Date(left.scanned_at).getTime());
+  const list = $("#hourScanList");
+  list.replaceChildren();
+  list.hidden = false;
+  $("#hourTimelineHint").textContent = `${hourLabel(state.selectedHour)} UTC · ${plural(sortedScans.length, "saved scan")}`;
+  for (const scan of sortedScans) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "hour-scan-button";
+    button.textContent = formatHourScan(scan);
+    button.setAttribute("aria-pressed", String(scan.scan_id === state.selectedId));
+    button.setAttribute("aria-label", `Show saved scan from ${formatHourScan(scan)} UTC`);
+    button.addEventListener("click", () => loadScan(scan.scan_id));
+    list.append(button);
+  }
+}
+
+function selectHour(hour, scans) {
+  state.selectedHour = hour;
+  renderHourTimeline(state.scans.filter((scan) =>
+    scan.snapshot_date === state.selectedDate && scan.chart_mode === $("#chartFilter").value));
+  const latestScan = [...scans].sort((left, right) =>
+    new Date(right.scanned_at).getTime() - new Date(left.scanned_at).getTime())[0];
+  loadScan(latestScan.scan_id);
+}
+
 function renderScanList() {
   const list = $("#scanList");
-  let visibleScans = state.selectedDate
-    ? state.scans.filter((scan) => scan.snapshot_date === state.selectedDate)
-    : state.scans;
-  if (state.selectedDate && $("#chartFilter").value) {
-    visibleScans = visibleScans.filter((scan) => scan.chart_mode === $("#chartFilter").value);
+  const chartMode = $("#chartFilter").value;
+  if (state.selectedDate) {
+    list.hidden = true;
+    const visibleScans = state.scans.filter((scan) =>
+      scan.snapshot_date === state.selectedDate && scan.chart_mode === chartMode
+    );
+    $("#scanTotal").textContent = plural(visibleScans.length, "scan");
+    $("#hourTimelinePanel").hidden = !chartMode;
+    if (!chartMode) {
+      $("#hourScanList").hidden = true;
+      setStatus($("#scanStatus"), `Choose a chart saved on ${formatDate(state.selectedDate)}.`);
+      return;
+    }
+    if (!visibleScans.length) {
+      $("#hourTimeline").replaceChildren();
+      $("#hourScanList").hidden = true;
+      $("#hourTimelineHint").textContent = `No saved scans for ${formatDate(state.selectedDate)}.`;
+      setStatus($("#scanStatus"), `No saved scans for ${formatDate(state.selectedDate)}.`);
+      return;
+    }
+    $("#scanStatus").hidden = true;
+    renderHourTimeline(visibleScans);
+    return;
   }
+
+  list.hidden = false;
+  $("#hourTimelinePanel").hidden = true;
+  let visibleScans = chartMode
+    ? state.scans.filter((scan) => scan.chart_mode === chartMode)
+    : state.scans;
   list.replaceChildren();
   $("#scanTotal").textContent = plural(visibleScans.length, "scan");
   if (!state.scans.length) {
     setStatus($("#scanStatus"), "No saved chart results yet. Run a scan from Live Filter to start building history.");
     return;
   }
-  if (state.selectedDate && !$("#chartFilter").value) {
-    setStatus($("#scanStatus"), `Choose a chart saved on ${formatDate(state.selectedDate)}.`);
-    return;
-  }
   if (!visibleScans.length) {
-    setStatus($("#scanStatus"), `No saved scans for ${formatDate(state.selectedDate)}.`);
+    setStatus($("#scanStatus"), "No saved scans are available for this chart.");
     return;
   }
   $("#scanStatus").hidden = true;
@@ -212,68 +328,180 @@ function safeMusicUrl(value) {
   }
 }
 
-function makeSongCell(song) {
-  const cell = document.createElement("td");
-  cell.className = "song-cell";
+function makeSongLink(song, className) {
   const url = safeMusicUrl(song?.link);
   const title = document.createElement(url ? "a" : "span");
-  title.className = "song-title";
+  title.className = className;
   title.textContent = song?.name || "Unknown song";
   if (url) {
     title.href = url;
     title.target = "_blank";
     title.rel = "noreferrer";
   }
-  const artist = document.createElement("span");
-  artist.className = "song-artist";
-  artist.textContent = song?.artist_name || "Unknown artist";
-  cell.append(title, artist);
-  return cell;
+  return title;
+}
+
+function makeArtwork(song, sizeClass = "artwork") {
+  const image = document.createElement("img");
+  image.className = sizeClass;
+  image.alt = "";
+  image.loading = "lazy";
+  const url = safeMusicUrl(song?.artwork_url);
+  if (url) image.src = url;
+  return image;
+}
+
+function groupBySong(matches) {
+  const groups = new Map();
+  for (const match of matches) {
+    const song = match.song || {};
+    const key = song.isrc || `${song.name || ""}\u0000${song.artist_name || ""}`.toLocaleLowerCase();
+    if (!groups.has(key)) groups.set(key, { song, regions: [] });
+    groups.get(key).regions.push(match);
+  }
+  return [...groups.values()].sort((left, right) =>
+    (left.song.name || "").localeCompare(right.song.name || "", undefined, { sensitivity: "base" }));
+}
+
+function groupByRegion(matches) {
+  const groups = new Map();
+  for (const match of matches) {
+    const key = `${match.country_code || ""}\u0000${match.region || ""}`;
+    if (!groups.has(key)) groups.set(key, { name: match.region || "Unknown region", code: match.country_code, songs: [] });
+    groups.get(key).songs.push(match);
+  }
+  return [...groups.values()].sort((left, right) =>
+    left.name.localeCompare(right.name, undefined, { sensitivity: "base" }));
+}
+
+function makeGroupCard(titleText, subtitleText, countText, rows, song = null) {
+  const card = document.createElement("article");
+  card.className = "group-card";
+  const header = document.createElement("header");
+  header.className = "group-head";
+  const identity = document.createElement("div");
+  identity.className = "group-identity";
+  if (song) identity.append(makeArtwork(song));
+  const copy = document.createElement("div");
+  copy.className = "group-copy";
+  const title = song ? makeSongLink(song, "group-title") : document.createElement("strong");
+  if (!song) {
+    title.className = "group-title";
+    title.textContent = titleText;
+  }
+  copy.append(title);
+  const subtitle = document.createElement("span");
+  subtitle.className = "group-subtitle";
+  subtitle.textContent = subtitleText;
+  copy.append(subtitle);
+  identity.append(copy);
+  const count = document.createElement("span");
+  count.className = "count-badge";
+  count.textContent = countText;
+  header.append(identity, count);
+  const labels = document.createElement("div");
+  labels.className = "group-labels";
+  labels.setAttribute("aria-hidden", "true");
+  labels.append(document.createTextNode("Rank"));
+  const middle = document.createElement("span");
+  middle.textContent = state.activeView === "song" ? "Region" : "Song";
+  labels.append(middle);
+  const peak = document.createElement("span");
+  peak.className = "peak-rank";
+  peak.textContent = "Peak";
+  labels.append(peak);
+  card.append(header, labels, ...rows);
+  return card;
+}
+
+function renderSongView(list, matches) {
+  for (const group of groupBySong(matches)) {
+    const regions = group.regions.sort((left, right) =>
+      (left.rank || 999) - (right.rank || 999) || (left.peak_rank || 999) - (right.peak_rank || 999));
+    const rows = regions.map((match) => {
+      const row = document.createElement("div");
+      row.className = "group-row";
+      const rank = document.createElement("span");
+      rank.className = "rank";
+      rank.textContent = match.rank ? `#${match.rank}` : "—";
+      const region = document.createElement("span");
+      region.className = "region";
+      region.textContent = match.country_code === "global"
+        ? "Global"
+        : `${match.country_code || ""} · ${match.region || "Unknown region"}`;
+      const peak = document.createElement("span");
+      peak.className = "peak-rank";
+      peak.textContent = match.peak_rank ? `#${match.peak_rank}` : "—";
+      row.append(rank, region, peak);
+      return row;
+    });
+    list.append(makeGroupCard(
+      group.song.name || "Unknown song",
+      group.song.artist_name || "Unknown artist",
+      plural(regions.length, "region"),
+      rows,
+      group.song,
+    ));
+  }
+}
+
+function renderRegionView(list, matches) {
+  for (const group of groupByRegion(matches)) {
+    const songs = group.songs.sort((left, right) =>
+      (left.rank || left.peak_rank || 999) - (right.rank || right.peak_rank || 999));
+    const rows = songs.map((match) => {
+      const row = document.createElement("div");
+      row.className = "group-row";
+      const rank = document.createElement("span");
+      rank.className = "rank";
+      rank.textContent = match.rank ? `#${match.rank}` : "—";
+      const songCell = document.createElement("div");
+      songCell.className = "row-song";
+      songCell.append(makeArtwork(match.song || {}, "artwork row-artwork"));
+      const copy = document.createElement("div");
+      copy.className = "row-copy";
+      copy.append(makeSongLink(match.song || {}, "row-title"));
+      const artist = document.createElement("span");
+      artist.className = "row-artist";
+      artist.textContent = match.song?.artist_name || "Unknown artist";
+      copy.append(artist);
+      songCell.append(copy);
+      const peak = document.createElement("span");
+      peak.className = "peak-rank";
+      peak.textContent = match.peak_rank ? `#${match.peak_rank}` : "—";
+      row.append(rank, songCell, peak);
+      return row;
+    });
+    list.append(makeGroupCard(
+      group.name,
+      group.code === "global" ? "GLOBAL CHART" : (group.code || "").toUpperCase(),
+      plural(songs.length, "match"),
+      rows,
+    ));
+  }
 }
 
 function renderResults() {
-  const body = $("#resultsBody");
+  const list = $("#matchList");
   const query = $("#resultSearch").value.trim().toLocaleLowerCase();
   const visible = state.matches.filter((match) => {
     const song = match.song || {};
     return [match.region, match.country_code, song.name, song.artist_name]
       .some((value) => String(value || "").toLocaleLowerCase().includes(query));
   });
-  const groups = new Map();
-  for (const match of visible) {
-    const song = match.song || {};
-    const identity = song.id || song.isrc || `${song.name || "Unknown song"}|${song.artist_name || "Unknown artist"}`;
-    if (!groups.has(identity)) groups.set(identity, { song, regions: [] });
-    groups.get(identity).regions.push(match);
+  list.replaceChildren();
+  if (state.activeView === "song") renderSongView(list, visible);
+  else renderRegionView(list, visible);
+  if (!visible.length) {
+    const empty = document.createElement("p");
+    empty.className = "empty-matches";
+    empty.textContent = "No saved placements match this search.";
+    list.append(empty);
   }
-  body.replaceChildren();
-  for (const { song, regions } of groups.values()) {
-    const row = document.createElement("tr");
-    const regionCell = document.createElement("td");
-    const regionList = document.createElement("ul");
-    regionList.className = "region-list";
-    for (const match of regions) {
-      const item = document.createElement("li");
-      item.className = "region-entry";
-      const name = document.createElement("span");
-      name.className = "region-name";
-      name.textContent = match.country_code === "global"
-        ? "Global"
-        : `${match.region || "Unknown region"}${match.country_code ? ` · ${match.country_code.toUpperCase()}` : ""}`;
-      const rank = document.createElement("span");
-      rank.className = "region-rank";
-      rank.textContent = `#${match.rank || "—"} · peak #${match.peak_rank || "—"}`;
-      item.append(name, rank);
-      regionList.append(item);
-    }
-    regionCell.append(regionList);
-    row.append(makeSongCell(song), regionCell);
-    body.append(row);
-  }
+  const groupCount = state.activeView === "song" ? groupBySong(visible).length : groupByRegion(visible).length;
   $("#resultCount").textContent = query
-    ? `Showing ${plural(groups.size, "song")} across ${plural(visible.length, "chart placement")}`
-    : `${plural(groups.size, "song")} across ${plural(state.scan?.region_count || 0, "region")} · ${plural(state.matches.length, "chart placement")}`;
-  $("#resultsEmpty").hidden = visible.length > 0;
+    ? `Showing ${plural(groupCount, state.activeView === "song" ? "song" : "region")} across ${plural(visible.length, "chart placement")}`
+    : `${plural(groupCount, state.activeView === "song" ? "song" : "region")} · ${plural(state.matches.length, "chart placement")}`;
 }
 
 function showDetail(scan, matches) {
@@ -302,9 +530,8 @@ async function loadScan(scanId) {
 
 async function loadScans() {
   const params = new URLSearchParams({ limit: "100" });
-  const chartMode = $("#chartFilter").value;
-  if (chartMode) params.set("chart_mode", chartMode);
   state.selectedDate = null;
+  state.selectedHour = null;
   state.selectedId = null;
   state.scan = null;
   state.matches = [];
@@ -322,7 +549,9 @@ async function loadScans() {
     }
     renderCalendar();
     renderScanList();
-    if (state.scans.length) await loadScan(state.scans[0].scan_id);
+    const chartMode = $("#chartFilter").value;
+    const firstScan = state.scans.find((scan) => !chartMode || scan.chart_mode === chartMode);
+    if (firstScan) await loadScan(firstScan.scan_id);
   } catch (error) {
     state.scans = [];
     renderCalendar();
@@ -332,19 +561,19 @@ async function loadScans() {
 }
 
 $("#chartFilter").addEventListener("change", () => {
+  state.selectedId = null;
+  state.selectedHour = null;
+  $("#detailContent").hidden = true;
   if (!state.selectedDate) {
-    loadScans();
+    renderScanList();
+    const selectedScan = state.scans.find((scan) =>
+      !$("#chartFilter").value || scan.chart_mode === $("#chartFilter").value);
+    if (selectedScan) loadScan(selectedScan.scan_id);
+    else setStatus($("#detailStatus"), "No saved scans are available for this chart.");
     return;
   }
   renderScanList();
-  const selectedScan = state.scans.find((scan) =>
-    scan.snapshot_date === state.selectedDate && scan.chart_mode === $("#chartFilter").value
-  );
-  if (selectedScan) loadScan(selectedScan.scan_id);
-  else {
-    $("#detailContent").hidden = true;
-    setStatus($("#detailStatus"), "No saved scans are available for this chart on that day.");
-  }
+  setStatus($("#detailStatus"), "Choose an hour to view its saved chart results.");
 });
 $("#refreshButton").addEventListener("click", () => {
   if (state.selectedDate) {
@@ -355,6 +584,15 @@ $("#refreshButton").addEventListener("click", () => {
   loadScans();
 });
 $("#resultSearch").addEventListener("input", renderResults);
+document.querySelectorAll(".filter-button").forEach((button) => {
+  button.addEventListener("click", () => {
+    state.activeView = button.dataset.view;
+    document.querySelectorAll(".filter-button").forEach((filter) => {
+      filter.setAttribute("aria-pressed", String(filter === button));
+    });
+    renderResults();
+  });
+});
 $("#previousMonth").addEventListener("click", () => {
   state.calendarMonth = new Date(state.calendarMonth.getFullYear(), state.calendarMonth.getMonth() - 1, 1);
   renderCalendar();
