@@ -66,8 +66,8 @@
       .scan-total, .mono { color: var(--muted); font: 11px/1.5 ui-monospace, SFMono-Regular, Menlo, monospace; }
       .scan-controls { display: grid; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
       .control-label { color: var(--muted); font-size: 11px; font-weight: 620; }
-      .chart-filter-buttons { display: grid; gap: 7px; }
-      .chart-filter-button { width: 100%; min-height: 42px; padding: 0 13px; border: 1px solid var(--line); border-radius: 7px; background: transparent; color: var(--muted); font-size: 12px; text-align: left; }
+      .chart-filter-buttons { display: flex; flex-wrap: wrap; gap: 7px; }
+      .chart-filter-button { flex: 0 0 auto; min-height: 38px; padding: 0 13px; border: 1px solid var(--line); border-radius: 7px; background: transparent; color: var(--muted); font-size: 12px; text-align: center; }
       .chart-filter-button:hover { border-color: var(--muted); color: var(--ink); }
       .chart-filter-button[aria-pressed="true"] { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); color: var(--ink); }
       select, input { width: 100%; min-height: 42px; padding: 0 11px; border: 1px solid var(--line); border-radius: 8px; background: var(--page); color: var(--ink); font-size: 12px; }
@@ -85,7 +85,7 @@
       .hour-scan-list { display: flex; gap: 7px; overflow-x: auto; padding: 0 16px 14px; }
       .hour-scan-button { flex: 0 0 auto; min-height: 32px; padding: 0 10px; border: 1px solid var(--line); border-radius: 6px; background: transparent; color: var(--muted); font-size: 10px; }
       .hour-scan-button[aria-pressed="true"] { border-color: var(--accent); color: var(--ink); }
-      .scan-list { display: grid; gap: 1px; margin: 0; padding: 0; list-style: none; background: var(--line); }
+      .scan-list { display: none; }
       .scan-list[hidden], .hour-scan-list[hidden] { display: none; }
       .scan-list li { min-width: 0; background: var(--panel); }
       .scan-button { display: grid; width: 100%; gap: 9px; padding: 14px 16px; border: 0; border-left: 3px solid transparent; background: var(--panel); color: var(--ink); text-align: left; }
