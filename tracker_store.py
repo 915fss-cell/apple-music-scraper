@@ -82,7 +82,7 @@ def _chart_history_records(scan_id, chart_mode, matches, snapshot_date=None):
         if not 1 <= rank <= 200:
             continue
         isrc = str(song.get("isrc") or "").strip().casefold()
-        song_key = f"isrc:{isrc}" if isrc else (
+        song_key = (
             f"name:{_normalize_chart_value(song_name)}|artist:{_normalize_chart_value(song.get('artist_name'))}"
         )
         country_code = str(match.get("country_code") or "").strip().casefold()
@@ -478,7 +478,7 @@ async def _save_shared_chart_matches(scan_id, chart_mode, matches):
                           artist_name = EXCLUDED.artist_name,
                           artwork_url = EXCLUDED.artwork_url,
                           link = EXCLUDED.link,
-                          rank = EXCLUDED.rank,
+                          rank = LEAST(music_tracker_chart_history.rank, EXCLUDED.rank),
                           best_rank = LEAST(music_tracker_chart_history.best_rank, EXCLUDED.best_rank),
                           captured_at = now()
             """,
@@ -540,7 +540,7 @@ def shared_chart_history(chart_mode, scan_id):
     return _run(_shared_chart_history(chart_mode, scan_id))
 
 
-async def _shared_chart_scans(chart_mode, limit, snapshot_date=None):
+async def _shared_chart_scans(chart_mode, limit, snapshot_date=None, offset=0):
     pool = await _get_pool()
     rows = await pool.fetch(
         """
@@ -554,11 +554,12 @@ async def _shared_chart_scans(chart_mode, limit, snapshot_date=None):
         GROUP BY scan_id, chart_mode
         HAVING ($2::date IS NULL OR (MAX(captured_at) AT TIME ZONE 'Asia/Seoul')::date = $2::date)
         ORDER BY MAX(captured_at) DESC, scan_id DESC
-        LIMIT $3
+        LIMIT $3 OFFSET $4
         """,
         chart_mode,
         snapshot_date,
         limit,
+        offset,
     )
     return [
         {
@@ -573,8 +574,8 @@ async def _shared_chart_scans(chart_mode, limit, snapshot_date=None):
     ]
 
 
-def shared_chart_scans(chart_mode=None, limit=50, snapshot_date=None):
-    return _run(_shared_chart_scans(chart_mode, limit, snapshot_date))
+def shared_chart_scans(chart_mode=None, limit=50, snapshot_date=None, offset=0):
+    return _run(_shared_chart_scans(chart_mode, limit, snapshot_date, offset))
 
 
 async def _shared_chart_scan(scan_id):

@@ -1,4 +1,4 @@
-import { annotateRankMovement, fetchPreviousRanks } from "/rank-movement.js";
+import { annotateRankMovement, chartSongKey, fetchPreviousRanks } from "/rank-movement.js";
 
 let chartMatches = [];
 let activeView = "song";
@@ -115,7 +115,7 @@ function groupBySong(matches) {
   const songs = new Map();
   for (const match of matches) {
     const song = match.song || {};
-    const key = song.isrc || `${song.name || ""}\u0000${song.artist_name || ""}`.toLocaleLowerCase();
+    const key = chartSongKey(song);
     if (!songs.has(key)) songs.set(key, { song, regions: [] });
     songs.get(key).regions.push(match);
   }

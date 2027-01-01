@@ -32,7 +32,7 @@ def test_chart_history_records_keep_scan_id_and_match_tracked_items():
     assert len(records) == 2
     assert records[0][0] == scan_id
     assert records[0][2:4] == ("top_songs", date(2026, 12, 31))
-    assert records[0][5:8] == ("South Korea", "kr", "isrc:usabc1234567")
+    assert records[0][5:8] == ("South Korea", "kr", "name:example song|artist:example artist")
     assert records[0][14] == 7
 
     later_scan_id = UUID("12345678-1234-5678-1234-567812345681")
@@ -41,6 +41,33 @@ def test_chart_history_records_keep_scan_id_and_match_tracked_items():
     )
     assert later_records[0][0] != records[0][0]
     assert later_records[0][3] == records[0][3]
+
+
+def test_chart_history_merges_same_song_with_storefront_specific_isrcs():
+    scan_id = UUID("12345678-1234-5678-1234-567812345690")
+    tracked_item = {"id": "12345678-1234-5678-1234-567812345679"}
+    matches = [
+        {
+            "region": "United States",
+            "country_code": "US",
+            "rank": 4,
+            "song": {"name": "Same Song", "artist_name": "Example Artist", "isrc": "USAAA0000001"},
+            "matched_items": [tracked_item],
+        },
+        {
+            "region": "Canada",
+            "country_code": "CA",
+            "rank": 8,
+            "song": {"name": "Same Song", "artist_name": "Example Artist", "isrc": "CAAAA0000002"},
+            "matched_items": [tracked_item],
+        },
+    ]
+
+    records = tracker_store._chart_history_records(scan_id, "top_songs", matches, date(2027, 1, 1))
+
+    assert len(records) == 2
+    assert records[0][7] == records[1][7] == "name:same song|artist:example artist"
+    assert records[0][9] != records[1][9]
 
 
 def test_kst_today_rolls_utc_capture_into_next_korea_day():
