@@ -104,6 +104,18 @@ function renderCalendar() {
   $("#calendarClear").hidden = !state.selectedDate;
 }
 
+async function fetchAllScans(filters = {}) {
+  const pageSize = 2000;
+  const scans = [];
+  for (let offset = 0; ; offset += pageSize) {
+    const params = new URLSearchParams({ ...filters, limit: String(pageSize), offset: String(offset) });
+    const body = await requestJson(`/tracker/public/live-filter/scans?${params}`);
+    const page = Array.isArray(body.scans) ? body.scans : [];
+    scans.push(...page);
+    if (page.length < pageSize) return scans;
+  }
+}
+
 async function selectCalendarDate(date) {
   state.selectedDate = date;
   state.selectedHour = null;
@@ -119,9 +131,7 @@ async function selectCalendarDate(date) {
   setStatus($("#detailStatus"), "Choose a chart for this day to view its songs and regions.");
   renderCalendar();
   try {
-    const params = new URLSearchParams({ limit: "2000", snapshot_date: date });
-    const body = await requestJson(`/tracker/public/live-filter/scans?${params}`);
-    const scansForDate = Array.isArray(body.scans) ? body.scans : [];
+    const scansForDate = await fetchAllScans({ snapshot_date: date });
     const scansById = new Map(state.scans.map((scan) => [scan.scan_id, scan]));
     for (const scan of scansForDate) scansById.set(scan.scan_id, scan);
     state.scans = [...scansById.values()].sort((left, right) =>
@@ -556,7 +566,6 @@ async function loadScan(scanId) {
 }
 
 async function loadScans() {
-  const params = new URLSearchParams({ limit: "100" });
   state.selectedDate = null;
   state.selectedHour = null;
   state.selectedId = null;
@@ -568,8 +577,7 @@ async function loadScans() {
   setStatus($("#scanStatus"), "Loading saved scans…");
   setStatus($("#detailStatus"), "Choose a scan to view its saved chart results.");
   try {
-    const body = await requestJson(`/tracker/public/live-filter/scans?${params}`);
-    state.scans = Array.isArray(body.scans) ? body.scans : [];
+    state.scans = await fetchAllScans();
     if (state.scans.length) {
       const [year, month] = state.scans[0].snapshot_date.split("-").map(Number);
       if (year && month) state.calendarMonth = new Date(year, month - 1, 1);

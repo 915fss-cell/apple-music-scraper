@@ -618,6 +618,10 @@ def public_tracker_chart_scans():
     limit = int(raw_limit)
     if limit < 1 or limit > 2000:
         return _json_response({"error": "The scan limit is out of range."}, 400)
+    raw_offset = request.query.getunicode("offset") or "0"
+    if not re.fullmatch(r"[0-9]{1,10}", raw_offset) or int(raw_offset) > 2147483647:
+        return _json_response({"error": "The scan offset must be a whole number in range."}, 400)
+    offset = int(raw_offset)
     raw_snapshot_date = request.query.getunicode("snapshot_date") or None
     if raw_snapshot_date is not None:
         if not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", raw_snapshot_date):
@@ -630,7 +634,7 @@ def public_tracker_chart_scans():
         snapshot_date = None
 
     try:
-        scans = tracker_store.shared_chart_scans(chart_mode, limit, snapshot_date)
+        scans = tracker_store.shared_chart_scans(chart_mode, limit, snapshot_date, offset)
     except Exception:
         logger.exception("Could not load saved shared chart scans")
         return _json_response({"error": "Saved chart history is temporarily unavailable."}, 503)
